@@ -1,0 +1,146 @@
+// Grafana Alloy: the single collector of the lab.
+//   metrics: scrape apps + exporters  -> VictoriaMetrics (ADR-0003)
+//   logs:    Docker container stdout  -> Loki            (ADR-0004)
+//   traces:  OTLP from the apps       -> Jaeger          (ADR-0005)
+
+// ===================== METRICS =====================
+
+prometheus.remote_write "victoriametrics" {
+  endpoint {
+    url = "http://victoriametrics:8428/api/v1/write"
+  }
+}
+
+prometheus.scrape "spring_apps" {
+  job_name        = "spring-apps"
+  metrics_path    = "/actuator/prometheus"
+  scrape_interval = "15s"
+  targets = [
+    {"__address__" = "order-api:8081",        "service" = "order-api"},
+    {"__address__" = "payment-ms:8082",       "service" = "payment-ms"},
+    {"__address__" = "inventory-ms:8083",     "service" = "inventory-ms"},
+    {"__address__" = "delivery-ms:8084",      "service" = "delivery-ms"},
+    {"__address__" = "notification-ms:8085",  "service" = "notification-ms"},
+  ]
+  forward_to = [prometheus.remote_write.victoriametrics.receiver]
+}
+
+prometheus.scrape "kafka_exporter" {
+  job_name        = "kafka-exporter"
+  scrape_interval = "15s"
+  targets         = [{"__address__" = "kafka-exporter:9308", "service" = "kafka"}]
+  forward_to      = [prometheus.remote_write.victoriametrics.receiver]
+}
+
+prometheus.scrape "postgres_exporter" {
+  job_name        = "postgres-exporter"
+  scrape_interval = "15s"
+  targets         = [{"__address__" = "postgres-exporter:9187", "service" = "postgres"}]
+  forward_to      = [prometheus.remote_write.victoriametrics.receiver]
+}
+
+prometheus.scrape "observability" {
+  job_name        = "observability"
+  scrape_interval = "30s"
+  targets = [
+    {"__address__" = "localhost:12345",       "service" = "alloy"},
+    {"__address__" = "victoriametrics:8428",  "service" = "victoriametrics"},
+    {"__address__" = "vmalert:8880",          "service" = "vmalert"},
+    {"__address__" = "loki:3100",             "service" = "loki"},
+  ]
+  forward_to = [prometheus.remote_write.victoriametrics.receiver]
+}
+
+// ===================== LOGS =====================
+
+discovery.docker "containers" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
+}
+
+discovery.relabel "containers" {
+  targets = []
+
+  // Compose service name ("order-api", "kafka", ...) becomes the "service" label.
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label  = "compose_project"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_log_stream"]
+    target_label  = "stream"
+  }
+}
+
+loki.source.docker "containers" {
+  host          = "unix:///var/run/docker.sock"
+  targets       = discovery.docker.containers.targets
+  relabel_rules = discovery.relabel.containers.rules
+  forward_to    = [loki.process.spring_json.receiver]
+}
+
+loki.process "spring_json" {
+  // Spring services log Logstash JSON; lift level to a label and the trace ids to
+  // structured metadata (high cardinality, so never labels).
+  stage.match {
+    selector = "{service=~\"order-api|payment-ms|inventory-ms|delivery-ms|notification-ms\"}"
+
+    stage.json {
+      expressions = {
+        level    = "level",
+        trace_id = "traceId",
+        span_id  = "spanId",
+      }
+    }
+    stage.labels {
+      values = { level = "" }
+    }
+    stage.structured_metadata {
+      values = {
+        trace_id = "",
+        span_id  = "",
+      }
+    }
+  }
+
+  forward_to = [loki.write.loki.receiver]
+}
+
+loki.write "loki" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
+
+// ===================== TRACES =====================
+
+otelcol.receiver.otlp "apps" {
+  grpc {
+    endpoint = "0.0.0.0:4317"
+  }
+  http {
+    endpoint = "0.0.0.0:4318"
+  }
+  output {
+    traces = [otelcol.processor.batch.default.input]
+  }
+}
+
+otelcol.processor.batch "default" {
+  output {
+    traces = [otelcol.exporter.otlp.jaeger.input]
+  }
+}
+
+otelcol.exporter.otlp "jaeger" {
+  client {
+    endpoint = "jaeger:4317"
+    tls {
+      insecure = true
+    }
+  }
+}

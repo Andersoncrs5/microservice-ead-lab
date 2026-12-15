@@ -1,0 +1,36 @@
+# syntax=docker/dockerfile:1.7
+# ---------- build ----------
+FROM eclipse-temurin:25-jdk-alpine AS build
+WORKDIR /workspace
+
+# Wrapper and pom first, so dependencies stay cached while only code changes.
+COPY .mvn .mvn
+COPY mvnw pom.xml ./
+RUN chmod +x mvnw
+RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -q dependency:go-offline
+
+COPY src src
+RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -q -DskipTests package \
+    && cp target/*.jar app.jar \
+    && java -Djarmode=tools -jar app.jar extract --layers --launcher --destination extracted
+
+# ---------- runtime ----------
+FROM eclipse-temurin:25-jre-alpine
+WORKDIR /app
+
+RUN addgroup -S app && adduser -S app -G app
+USER app
+
+# One layer per Spring Boot layer: dependencies change rarely, application often.
+COPY --from=build --chown=app:app /workspace/extracted/dependencies/ ./
+COPY --from=build --chown=app:app /workspace/extracted/spring-boot-loader/ ./
+COPY --from=build --chown=app:app /workspace/extracted/snapshot-dependencies/ ./
+COPY --from=build --chown=app:app /workspace/extracted/application/ ./
+
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
+EXPOSE 8084
+
+HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --retries=5 \
+  CMD wget -qO- http://localhost:8084/actuator/health/liveness || exit 1
+
+ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]

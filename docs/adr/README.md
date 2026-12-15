@@ -1,0 +1,16 @@
+# Architecture Decision Records
+
+| # | Decision |
+|---|----------|
+| [0001](0001-single-compose-file.md) | One docker-compose file for the whole lab |
+| [0002](0002-container-images.md) | Multi-stage Dockerfile per service on Temurin 25 Alpine |
+| [0003](0003-metrics-pipeline.md) | Metrics: Alloy scrapes, VictoriaMetrics stores |
+| [0004](0004-logs-pipeline.md) | Logs: JSON on stdout, Alloy ships container logs to Loki |
+| [0005](0005-traces-pipeline.md) | Traces: OTLP to Alloy, Alloy to Jaeger v2 |
+| [0006](0006-postgres-schema-per-service.md) | One Postgres, one schema and one user per service, tables by JPA |
+| [0007](0007-kafka-single-node-kraft.md) | Kafka: one KRaft node with the official image |
+| [0008](0008-topics-created-by-init-container.md) | Topics are created by kafka-init; auto-create is off |
+| [0009](0009-exporters.md) | kafka-exporter and postgres_exporter, no JMX exporter yet |
+| [0010](0010-alerting.md) | Alerting with vmalert and Alertmanager |
+| [0011](0011-grafana-as-code.md) | Grafana is provisioned from files |
+| [0012](0012-config-and-versions.md) | Configuration by environment variables, pinned image versions |

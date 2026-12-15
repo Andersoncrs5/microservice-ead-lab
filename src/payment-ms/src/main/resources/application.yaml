@@ -1,3 +1,68 @@
 spring:
   application:
     name: payment-ms
+
+  # One Postgres database, one schema + one user per service (ADR-0006).
+  # Defaults point at localhost so the service also runs from the IDE.
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/lab}
+    username: ${DB_USER:payment_ms}
+    password: ${DB_PASSWORD:payment_ms}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        default_schema: payment_ms
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    # Observations put the traceparent header on records and continue the trace on the consumer.
+    template:
+      observation-enabled: true
+    listener:
+      observation-enabled: true
+
+server:
+  port: 8082
+
+# Logs: JSON on stdout, Alloy ships them to Loki (ADR-0004).
+logging:
+  structured:
+    format:
+      console: logstash
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, prometheus, metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  # Metrics are scraped from /actuator/prometheus (ADR-0003), so no OTLP push for metrics or logs.
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  logging:
+    export:
+      otlp:
+        enabled: false
+  # Traces: OTLP over HTTP to Alloy, which forwards to Jaeger (ADR-0005).
+  tracing:
+    sampling:
+      probability: 1.0
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
