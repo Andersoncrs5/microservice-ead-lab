@@ -14,3 +14,4 @@
 | [0010](0010-alerting.md) | Alerting with vmalert and Alertmanager |
 | [0011](0011-grafana-as-code.md) | Grafana is provisioned from files |
 | [0012](0012-config-and-versions.md) | Configuration by environment variables, pinned image versions |
+| [0013](0013-ci-pipeline.md) | CI on GitHub Actions: per-service matrix, quality gates, no external services |

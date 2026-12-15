@@ -1,5 +1,8 @@
 # microservice-ead-lab
 
+[![CI](https://github.com/Andersoncrs5/microservice-ead-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/Andersoncrs5/microservice-ead-lab/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/Andersoncrs5/microservice-ead-lab/actions/workflows/codeql.yml/badge.svg)](https://github.com/Andersoncrs5/microservice-ead-lab/actions/workflows/codeql.yml)
+
 Event-driven microservices lab: Spring Boot 4.2 / Java 25 services talking through Kafka, with outbox/inbox,
 a choreographed saga, Resilience4j and a full observability stack.
 
@@ -23,8 +26,15 @@ From the IDE, services use `localhost` defaults: Postgres `5432`, Kafka `9094`, 
 
 `docker compose -f infra/docker-compose.yml down -v` wipes all data (and re-runs the Postgres init script next time).
 
+## Quality checks
+
+From a service folder, `./mvnw spotless:apply` formats the code and `./mvnw verify` runs what CI runs: tests
+(Testcontainers, needs Docker), SpotBugs, PMD/CPD and the JaCoCo coverage gate. See [ADR 0013](docs/adr/0013-ci-pipeline.md).
+
 ## Layout
 
 - `src/<service>`: one Maven project and one Dockerfile per service
 - `infra/`: compose file and the config of Postgres, Kafka, Alloy, Loki, VictoriaMetrics/vmalert, Alertmanager, Grafana
+- `config/quality/`: SpotBugs and PMD rules shared by all services
+- `.github/`: CI, CodeQL and Dependabot
 - `docs/adr/`: architecture decisions
