@@ -2,7 +2,7 @@
 #   docker compose -f infra/docker-compose.yml up -d --build
 # UIs: Grafana :3000 | Jaeger :16686 | Kafka UI :8090 | VictoriaMetrics :8428 | vmalert :8880
 #      Alertmanager :9093 | Mailpit :8025 | Alloy :12345
-name: microservice-lab
+name: microservice-eda-lab
 
 x-app: &app
   restart: unless-stopped
@@ -24,9 +24,10 @@ services:
   # ============================ applications ============================
 
   order-api:
+    container_name: order-api-eda_lab
     <<: *app
     build: ../src/order-api
-    image: lab/order-api:local
+    image: eda-lab/order-api:local
     ports: ["8081:8081"]
     environment:
       <<: *app-env
@@ -34,9 +35,10 @@ services:
       DB_PASSWORD: ${ORDER_API_DB_PASSWORD:-order_api}
 
   payment-ms:
+    container_name: payment-ms-eda_lab
     <<: *app
     build: ../src/payment-ms
-    image: lab/payment-ms:local
+    image: eda-lab/payment-ms:local
     ports: ["8082:8082"]
     environment:
       <<: *app-env
@@ -44,9 +46,10 @@ services:
       DB_PASSWORD: ${PAYMENT_MS_DB_PASSWORD:-payment_ms}
 
   inventory-ms:
+    container_name: inventory-ms-eda_lab
     <<: *app
     build: ../src/inventory-ms
-    image: lab/inventory-ms:local
+    image: eda-lab/inventory-ms:local
     ports: ["8083:8083"]
     environment:
       <<: *app-env
@@ -54,9 +57,10 @@ services:
       DB_PASSWORD: ${INVENTORY_MS_DB_PASSWORD:-inventory_ms}
 
   delivery-ms:
+    container_name: delivery-ms-eda_lab
     <<: *app
     build: ../src/delivery-ms
-    image: lab/delivery-ms:local
+    image: eda-lab/delivery-ms:local
     ports: ["8084:8084"]
     environment:
       <<: *app-env
@@ -64,9 +68,10 @@ services:
       DB_PASSWORD: ${DELIVERY_MS_DB_PASSWORD:-delivery_ms}
 
   notification-ms:
+    container_name: notification-ms-eda_lab
     <<: *app
     build: ../src/notification-ms
-    image: lab/notification-ms:local
+    image: eda-lab/notification-ms:local
     ports: ["8085:8085"]
     environment:
       <<: *app-env
@@ -78,6 +83,7 @@ services:
   # ============================ data ============================
 
   postgres:
+    container_name: postgres-eda_lab
     image: postgres:18.6-alpine
     restart: unless-stopped
     ports: ["5432:5432"]
@@ -101,6 +107,7 @@ services:
       retries: 20
 
   kafka:
+    container_name: kafka-eda_lab
     image: apache/kafka:4.4.0
     restart: unless-stopped
     ports: ["9094:9094"]   # from the host / IDE: localhost:9094
@@ -131,6 +138,7 @@ services:
       start_period: 15s
 
   kafka-init:
+    container_name: kafka-init-eda_lab
     image: apache/kafka:4.4.0
     depends_on:
       kafka:
@@ -144,6 +152,7 @@ services:
     restart: "no"
 
   kafka-ui:
+    container_name: kafka-ui-eda_lab
     image: kafbat/kafka-ui:v1.5.1
     restart: unless-stopped
     ports: ["8090:8080"]
@@ -155,6 +164,7 @@ services:
       KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
 
   mailpit:
+    container_name: mailpit-eda_lab
     image: axllent/mailpit:v1.35.1
     restart: unless-stopped
     ports: ["8025:8025", "1025:1025"]
@@ -162,6 +172,7 @@ services:
   # ============================ exporters ============================
 
   kafka-exporter:
+    container_name: kafka-exporter-eda_lab
     image: danielqsj/kafka-exporter:v1.12.0
     restart: unless-stopped
     command: ["--kafka.server=kafka:9092"]
@@ -170,6 +181,7 @@ services:
         condition: service_healthy
 
   postgres-exporter:
+    container_name: postgres-exporter-eda_lab
     image: prometheuscommunity/postgres-exporter:v0.21.1
     restart: unless-stopped
     environment:
@@ -183,6 +195,7 @@ services:
   # ============================ observability ============================
 
   alloy:
+    container_name: alloy-eda_lab
     image: grafana/alloy:v1.23.0
     restart: unless-stopped
     command:
@@ -200,6 +213,7 @@ services:
     depends_on: [victoriametrics, loki, jaeger]
 
   victoriametrics:
+    container_name: victoriametrics-eda_lab
     image: victoriametrics/victoria-metrics:v1.158.0
     restart: unless-stopped
     command:
@@ -210,6 +224,7 @@ services:
       - vm-data:/storage
 
   vmalert:
+    container_name: vmalert-eda_lab
     image: victoriametrics/vmalert:v1.158.0
     restart: unless-stopped
     command:
@@ -225,6 +240,7 @@ services:
     depends_on: [victoriametrics, alertmanager]
 
   alertmanager:
+    container_name: alertmanager-eda_lab
     image: prom/alertmanager:v0.35.1
     restart: unless-stopped
     command:
@@ -235,6 +251,7 @@ services:
       - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
 
   loki:
+    container_name: loki-eda_lab
     image: grafana/loki:3.7.11
     restart: unless-stopped
     command: ["-config.file=/etc/loki/loki.yaml"]
@@ -244,12 +261,14 @@ services:
       - loki-data:/loki
 
   jaeger:
+    container_name: jaeger-eda_lab
     # 2.21+ dropped the v1 HTTP API that Grafana's Jaeger datasource still calls (ADR-0005).
     image: jaegertracing/jaeger:2.20.0
     restart: unless-stopped
     ports: ["16686:16686"]   # UI; OTLP 4317/4318 only on the internal network (Alloy sends here)
 
   grafana:
+    container_name: grafana-eda_lab
     image: grafana/grafana:13.4.0
     restart: unless-stopped
     ports: ["3000:3000"]
