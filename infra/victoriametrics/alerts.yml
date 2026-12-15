@@ -1,0 +1,94 @@
+# vmalert rules (ADR-0010). Evaluated against VictoriaMetrics, fired to Alertmanager.
+groups:
+  - name: services
+    rules:
+      - alert: ServiceDown
+        expr: up{job="spring-apps"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.service }} is down"
+          description: "Alloy could not scrape {{ $labels.service }} for 1 minute."
+
+      - alert: HighHttp5xxRate
+        expr: |
+          sum by (service) (rate(http_server_requests_seconds_count{status=~"5.."}[5m]))
+            / sum by (service) (rate(http_server_requests_seconds_count[5m])) > 0.05
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }}: more than 5% of HTTP requests fail"
+          description: "5xx ratio is {{ $value | humanizePercentage }}."
+
+      - alert: HighHeapUsage
+        expr: |
+          sum by (service) (jvm_memory_used_bytes{area="heap"})
+            / sum by (service) (jvm_memory_max_bytes{area="heap"} > 0) > 0.9
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }}: heap above 90%"
+
+  - name: resilience4j
+    rules:
+      - alert: CircuitBreakerOpen
+        expr: resilience4j_circuitbreaker_state{state=~"open|forced_open"} == 1
+        for: 30s
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }}: circuit breaker {{ $labels.name }} is {{ $labels.state }}"
+          description: "Calls through {{ $labels.name }} are being short-circuited."
+
+      - alert: CircuitBreakerHalfOpenTooLong
+        expr: resilience4j_circuitbreaker_state{state="half_open"} == 1
+        for: 5m
+        labels: { severity: info }
+        annotations:
+          summary: "{{ $labels.service }}: circuit breaker {{ $labels.name }} stuck in half_open"
+
+      - alert: CircuitBreakerHighFailureRate
+        expr: resilience4j_circuitbreaker_failure_rate > 30
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }}: {{ $labels.name }} failure rate at {{ $value }}%"
+
+      - alert: RetriesExhausted
+        expr: sum by (service, name) (increase(resilience4j_retry_calls_total{kind="failed_with_retry"}[5m])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }}: retry {{ $labels.name }} gave up {{ $value }} times in 5m"
+
+  - name: kafka
+    rules:
+      - alert: KafkaBrokerDown
+        expr: kafka_brokers < 1 or absent(kafka_brokers)
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "No Kafka broker visible to kafka-exporter"
+
+      - alert: KafkaConsumerLagHigh
+        expr: sum by (consumergroup, topic) (kafka_consumergroup_lag) > 100
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "Consumer group {{ $labels.consumergroup }} is {{ $value }} records behind on {{ $labels.topic }}"
+          description: "The saga step behind this group is not keeping up."
+
+  - name: postgres
+    rules:
+      - alert: PostgresDown
+        expr: pg_up == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Postgres is down"
+
+      - alert: PostgresTooManyConnections
+        expr: |
+          sum(pg_stat_activity_count) / scalar(max(pg_settings_max_connections)) > 0.8
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "Postgres is using {{ $value | humanizePercentage }} of max_connections"

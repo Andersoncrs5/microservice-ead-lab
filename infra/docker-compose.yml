@@ -1,0 +1,274 @@
+# Microservice EDA lab: everything in one file (ADR-0001).
+#   docker compose -f infra/docker-compose.yml up -d --build
+# UIs: Grafana :3000 | Jaeger :16686 | Kafka UI :8090 | VictoriaMetrics :8428 | vmalert :8880
+#      Alertmanager :9093 | Mailpit :8025 | Alloy :12345
+name: microservice-lab
+
+x-app: &app
+  restart: unless-stopped
+  mem_limit: 768m
+  depends_on:
+    postgres:
+      condition: service_healthy
+    kafka-init:
+      condition: service_completed_successfully
+    alloy:
+      condition: service_started
+  environment: &app-env
+    DB_URL: jdbc:postgresql://postgres:5432/lab
+    KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    OTLP_TRACES_ENDPOINT: http://alloy:4318/v1/traces
+
+services:
+
+  # ============================ applications ============================
+
+  order-api:
+    <<: *app
+    build: ../src/order-api
+    image: lab/order-api:local
+    ports: ["8081:8081"]
+    environment:
+      <<: *app-env
+      DB_USER: order_api
+      DB_PASSWORD: ${ORDER_API_DB_PASSWORD:-order_api}
+
+  payment-ms:
+    <<: *app
+    build: ../src/payment-ms
+    image: lab/payment-ms:local
+    ports: ["8082:8082"]
+    environment:
+      <<: *app-env
+      DB_USER: payment_ms
+      DB_PASSWORD: ${PAYMENT_MS_DB_PASSWORD:-payment_ms}
+
+  inventory-ms:
+    <<: *app
+    build: ../src/inventory-ms
+    image: lab/inventory-ms:local
+    ports: ["8083:8083"]
+    environment:
+      <<: *app-env
+      DB_USER: inventory_ms
+      DB_PASSWORD: ${INVENTORY_MS_DB_PASSWORD:-inventory_ms}
+
+  delivery-ms:
+    <<: *app
+    build: ../src/delivery-ms
+    image: lab/delivery-ms:local
+    ports: ["8084:8084"]
+    environment:
+      <<: *app-env
+      DB_USER: delivery_ms
+      DB_PASSWORD: ${DELIVERY_MS_DB_PASSWORD:-delivery_ms}
+
+  notification-ms:
+    <<: *app
+    build: ../src/notification-ms
+    image: lab/notification-ms:local
+    ports: ["8085:8085"]
+    environment:
+      <<: *app-env
+      DB_USER: notification_ms
+      DB_PASSWORD: ${NOTIFICATION_MS_DB_PASSWORD:-notification_ms}
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+
+  # ============================ data ============================
+
+  postgres:
+    image: postgres:18.6-alpine
+    restart: unless-stopped
+    ports: ["5432:5432"]
+    environment:
+      POSTGRES_DB: lab
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      ORDER_API_DB_PASSWORD: ${ORDER_API_DB_PASSWORD:-order_api}
+      PAYMENT_MS_DB_PASSWORD: ${PAYMENT_MS_DB_PASSWORD:-payment_ms}
+      INVENTORY_MS_DB_PASSWORD: ${INVENTORY_MS_DB_PASSWORD:-inventory_ms}
+      DELIVERY_MS_DB_PASSWORD: ${DELIVERY_MS_DB_PASSWORD:-delivery_ms}
+      NOTIFICATION_MS_DB_PASSWORD: ${NOTIFICATION_MS_DB_PASSWORD:-notification_ms}
+      EXPORTER_DB_PASSWORD: ${EXPORTER_DB_PASSWORD:-exporter}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./postgres:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d lab"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  kafka:
+    image: apache/kafka:4.4.0
+    restart: unless-stopped
+    ports: ["9094:9094"]   # from the host / IDE: localhost:9094
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk   # any base64 UUID; fixed so the volume survives restarts
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 15
+      start_period: 15s
+
+  kafka-init:
+    image: apache/kafka:4.4.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      TOPIC_PARTITIONS: 3
+    volumes:
+      - ./kafka/create-topics.sh:/create-topics.sh:ro
+    entrypoint: ["/bin/bash", "/create-topics.sh"]
+    restart: "no"
+
+  kafka-ui:
+    image: kafbat/kafka-ui:v1.5.1
+    restart: unless-stopped
+    ports: ["8090:8080"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_CLUSTERS_0_NAME: lab
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    restart: unless-stopped
+    ports: ["8025:8025", "1025:1025"]
+
+  # ============================ exporters ============================
+
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.12.0
+    restart: unless-stopped
+    command: ["--kafka.server=kafka:9092"]
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.21.1
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_URI: postgres:5432/lab?sslmode=disable
+      DATA_SOURCE_USER: exporter
+      DATA_SOURCE_PASS: ${EXPORTER_DB_PASSWORD:-exporter}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # ============================ observability ============================
+
+  alloy:
+    image: grafana/alloy:v1.23.0
+    restart: unless-stopped
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    ports:
+      - "12345:12345"   # Alloy UI
+      - "4317:4317"     # OTLP gRPC (apps run from the IDE)
+      - "4318:4318"     # OTLP HTTP
+    volumes:
+      - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on: [victoriametrics, loki, jaeger]
+
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.158.0
+    restart: unless-stopped
+    command:
+      - -storageDataPath=/storage
+      - -retentionPeriod=15d
+    ports: ["8428:8428"]
+    volumes:
+      - vm-data:/storage
+
+  vmalert:
+    image: victoriametrics/vmalert:v1.158.0
+    restart: unless-stopped
+    command:
+      - -datasource.url=http://victoriametrics:8428
+      - -remoteRead.url=http://victoriametrics:8428
+      - -remoteWrite.url=http://victoriametrics:8428
+      - -notifier.url=http://alertmanager:9093
+      - -rule=/etc/vmalert/*.yml
+      - -evaluationInterval=15s
+    ports: ["8880:8880"]
+    volumes:
+      - ./victoriametrics/alerts.yml:/etc/vmalert/alerts.yml:ro
+    depends_on: [victoriametrics, alertmanager]
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --cluster.listen-address=   # single instance, no gossip cluster
+    ports: ["9093:9093"]
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+
+  loki:
+    image: grafana/loki:3.7.11
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/loki.yaml"]
+    ports: ["3100:3100"]
+    volumes:
+      - ./loki/loki.yaml:/etc/loki/loki.yaml:ro
+      - loki-data:/loki
+
+  jaeger:
+    # 2.21+ dropped the v1 HTTP API that Grafana's Jaeger datasource still calls (ADR-0005).
+    image: jaegertracing/jaeger:2.20.0
+    restart: unless-stopped
+    ports: ["16686:16686"]   # UI; OTLP 4317/4318 only on the internal network (Alloy sends here)
+
+  grafana:
+    image: grafana/grafana:13.4.0
+    restart: unless-stopped
+    ports: ["3000:3000"]
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/services-overview.json
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on: [victoriametrics, loki, jaeger, alertmanager]
+
+volumes:
+  postgres-data:
+  kafka-data:
+  vm-data:
+  loki-data:
+  grafana-data:
