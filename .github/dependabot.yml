@@ -1,0 +1,86 @@
+# Weekly update PRs for Maven dependencies, base images and GitHub Actions, aimed at development.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: development
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: maven
+    directory: /src/order-api
+    target-branch: development
+    schedule:
+      interval: weekly
+    groups:
+      spring:
+        patterns: ["org.springframework*"]
+      quality-plugins:
+        patterns: ["com.diffplug.spotless*", "com.github.spotbugs*", "com.h3xstream*", "org.apache.maven.plugins:maven-pmd-plugin", "org.jacoco*", "com.palantir*"]
+  - package-ecosystem: docker
+    directory: /src/order-api
+    target-branch: development
+    schedule:
+      interval: weekly
+  - package-ecosystem: maven
+    directory: /src/payment-ms
+    target-branch: development
+    schedule:
+      interval: weekly
+    groups:
+      spring:
+        patterns: ["org.springframework*"]
+      quality-plugins:
+        patterns: ["com.diffplug.spotless*", "com.github.spotbugs*", "com.h3xstream*", "org.apache.maven.plugins:maven-pmd-plugin", "org.jacoco*", "com.palantir*"]
+  - package-ecosystem: docker
+    directory: /src/payment-ms
+    target-branch: development
+    schedule:
+      interval: weekly
+  - package-ecosystem: maven
+    directory: /src/inventory-ms
+    target-branch: development
+    schedule:
+      interval: weekly
+    groups:
+      spring:
+        patterns: ["org.springframework*"]
+      quality-plugins:
+        patterns: ["com.diffplug.spotless*", "com.github.spotbugs*", "com.h3xstream*", "org.apache.maven.plugins:maven-pmd-plugin", "org.jacoco*", "com.palantir*"]
+  - package-ecosystem: docker
+    directory: /src/inventory-ms
+    target-branch: development
+    schedule:
+      interval: weekly
+  - package-ecosystem: maven
+    directory: /src/delivery-ms
+    target-branch: development
+    schedule:
+      interval: weekly
+    groups:
+      spring:
+        patterns: ["org.springframework*"]
+      quality-plugins:
+        patterns: ["com.diffplug.spotless*", "com.github.spotbugs*", "com.h3xstream*", "org.apache.maven.plugins:maven-pmd-plugin", "org.jacoco*", "com.palantir*"]
+  - package-ecosystem: docker
+    directory: /src/delivery-ms
+    target-branch: development
+    schedule:
+      interval: weekly
+  - package-ecosystem: maven
+    directory: /src/notification-ms
+    target-branch: development
+    schedule:
+      interval: weekly
+    groups:
+      spring:
+        patterns: ["org.springframework*"]
+      quality-plugins:
+        patterns: ["com.diffplug.spotless*", "com.github.spotbugs*", "com.h3xstream*", "org.apache.maven.plugins:maven-pmd-plugin", "org.jacoco*", "com.palantir*"]
+  - package-ecosystem: docker
+    directory: /src/notification-ms
+    target-branch: development
+    schedule:
+      interval: weekly

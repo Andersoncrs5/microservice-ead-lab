@@ -18,8 +18,8 @@ RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -q -DskipTests package \
 FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 
-RUN addgroup -S app && adduser -S app -G app
-USER app
+RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app app
+USER 10001:10001
 
 # One layer per Spring Boot layer: dependencies change rarely, application often.
 COPY --from=build --chown=app:app /workspace/extracted/dependencies/ ./
@@ -31,6 +31,6 @@ ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
 EXPOSE 8085
 
 HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --retries=5 \
-  CMD wget -qO- http://localhost:8085/actuator/health/liveness || exit 1
+  CMD ["wget", "-qO-", "http://localhost:8085/actuator/health/liveness"]
 
 ENTRYPOINT ["java", "org.springframework.boot.loader.launch.JarLauncher"]
