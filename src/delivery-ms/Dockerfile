@@ -18,6 +18,9 @@ RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -q -DskipTests package \
 FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 
+# The base image lags behind Alpine security fixes; pull them in at build time.
+RUN apk upgrade --no-cache
+
 RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app app
 USER 10001:10001
 
