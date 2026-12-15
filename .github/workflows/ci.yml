@@ -1,0 +1,279 @@
+# Continuous integration for the EDA lab. Decisions: docs/adr/0013-ci-pipeline.md
+name: CI
+
+on:
+  push:
+    branches: [main, development]
+  pull_request:
+    branches: [main, development]
+  workflow_dispatch:
+
+# One run per branch or PR; a newer push cancels an older PR run, but runs on main/development always finish.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  JAVA_VERSION: "25"
+  JAVA_DISTRIBUTION: temurin
+  MAVEN_ARGS: -B -ntp --fail-at-end
+
+jobs:
+  # Which services changed? Only those are built, tested and imaged.
+  changes:
+    name: Detect changed services
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      services: ${{ steps.pick.outputs.services }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          # Shared inputs (quality rules, this workflow) rebuild every service.
+          filters: |
+            shared: &shared
+              - config/quality/**
+              - .github/workflows/ci.yml
+            order-api:
+              - *shared
+              - src/order-api/**
+            payment-ms:
+              - *shared
+              - src/payment-ms/**
+            inventory-ms:
+              - *shared
+              - src/inventory-ms/**
+            delivery-ms:
+              - *shared
+              - src/delivery-ms/**
+            notification-ms:
+              - *shared
+              - src/notification-ms/**
+      - name: Pick services
+        id: pick
+        env:
+          CHANGES: ${{ steps.filter.outputs.changes }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          all='["order-api","payment-ms","inventory-ms","delivery-ms","notification-ms"]'
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            services="$all"
+          else
+            services=$(jq -c 'map(select(. != "shared"))' <<<"$CHANGES")
+          fi
+          echo "services=$services" >> "$GITHUB_OUTPUT"
+          echo "Services to build: $services" >> "$GITHUB_STEP_SUMMARY"
+
+  # Workflow files, Dockerfiles and the compose file.
+  lint:
+    name: Lint (actionlint, hadolint, compose)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: actionlint
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
+          ./actionlint -color
+      - name: hadolint
+        uses: hadolint/hadolint-action@v3.5.0
+        with:
+          recursive: true
+          dockerfile: Dockerfile
+          config: .github/hadolint.yaml
+      - name: docker compose config
+        run: docker compose -f infra/docker-compose.yml config --quiet
+
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Known CVEs in dependencies and misconfigurations in Dockerfiles/compose, shown in the Security tab.
+  trivy-repo:
+    name: Trivy (dependencies and config)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Scan repository
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,misconfig,secret
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          format: sarif
+          output: trivy-repo.sarif
+      - name: Upload to code scanning
+        if: always() && github.event.pull_request.head.repo.fork != true
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-repo.sarif
+          category: trivy-repo
+      - name: Fail on fixable CRITICAL/HIGH
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          skip-setup-trivy: true
+
+  dependency-review:
+    name: Dependency review
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high
+          comment-summary-in-pr: on-failure
+
+  # Format, compile, unit + Testcontainers tests, SpotBugs/FindSecBugs, PMD/CPD, JaCoCo gate.
+  build:
+    name: Build ${{ matrix.service }}
+    needs: changes
+    if: needs.changes.outputs.services != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.services) }}
+    defaults:
+      run:
+        working-directory: src/${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: ${{ env.JAVA_DISTRIBUTION }}
+          java-version: ${{ env.JAVA_VERSION }}
+          cache: maven
+          cache-dependency-path: src/${{ matrix.service }}/pom.xml
+      - name: Check formatting (Spotless)
+        run: ./mvnw spotless:check
+      - name: Build, test and analyse (mvn verify)
+        run: ./mvnw verify
+      - name: Coverage summary
+        if: always()
+        run: |
+          csv=target/site/jacoco/jacoco.csv
+          if [ -f "$csv" ]; then
+            awk -F, -v svc="${{ matrix.service }}" 'NR>1 {m+=$8; c+=$9}
+              END {t=m+c; pct=(t>0)?sprintf("%.1f%%", 100*c/t):"n/a (no measured classes)";
+                   print "### Coverage " svc "\nLine coverage: **" pct "** (" c+0 "/" t " lines)"}' "$csv" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reports-${{ matrix.service }}
+          path: |
+            src/${{ matrix.service }}/target/surefire-reports/
+            src/${{ matrix.service }}/target/site/jacoco/
+            src/${{ matrix.service }}/target/spotbugsXml.xml
+            src/${{ matrix.service }}/target/spotbugsSarif.json
+            src/${{ matrix.service }}/target/pmd.xml
+            src/${{ matrix.service }}/target/cpd.xml
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # Builds the image exactly as production would, then scans it. Nothing is pushed yet.
+  docker:
+    name: Image ${{ matrix.service }}
+    needs: [changes, build]
+    if: needs.changes.outputs.services != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service: ${{ fromJSON(needs.changes.outputs.services) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Build image
+        uses: docker/build-push-action@v7
+        with:
+          context: src/${{ matrix.service }}
+          tags: eda-lab/${{ matrix.service }}:ci
+          load: true
+          push: false
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+      - name: Scan image (Trivy)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: eda-lab/${{ matrix.service }}:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          format: sarif
+          output: trivy-image.sarif
+      - name: Upload to code scanning
+        if: always() && github.event.pull_request.head.repo.fork != true
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-image.sarif
+          category: trivy-image-${{ matrix.service }}
+      - name: Fail on fixable CRITICAL/HIGH
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: eda-lab/${{ matrix.service }}:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+          skip-setup-trivy: true
+
+  # ---------------------------------------------------------------------------------------------
+  # PUBLISH (to be added): push images to Docker Hub.
+  # Suggested shape: a `publish` job with `needs: [ci-success, changes]`,
+  # `if: github.event_name == 'push'`, the same per-service matrix, docker/login-action with
+  # DOCKERHUB_USERNAME / DOCKERHUB_TOKEN secrets, and docker/build-push-action with push: true,
+  # reusing cache-from: type=gha,scope=<service>. Tags: `<sha>` always, `latest` only on main.
+  # ---------------------------------------------------------------------------------------------
+
+  # The single check to mark as required in branch protection; it accounts for skipped services.
+  ci-success:
+    name: CI result
+    if: always()
+    needs: [changes, lint, secrets, trivy-repo, dependency-review, build, docker]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check results
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "$RESULTS"
+          if jq -e 'any(. == "failure" or . == "cancelled")' <<<"$RESULTS" > /dev/null; then
+            echo "::error::At least one CI job failed."
+            exit 1
+          fi

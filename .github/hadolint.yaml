@@ -1,0 +1,2 @@
+# hadolint settings for every Dockerfile in the repo: warnings and errors fail the build.
+failure-threshold: warning

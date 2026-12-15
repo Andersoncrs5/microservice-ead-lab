@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ruleset name="eda-lab"
+         xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
+    <description>
+        PMD rules for the EDA lab services: the PMD quickstart set, which targets real problems rather than style.
+        Formatting is Spotless' job, so no formatting rules here.
+    </description>
+
+    <rule ref="rulesets/java/quickstart.xml">
+        <!-- Spring Boot's main class needs a public constructor and a non-final class. -->
+        <exclude name="UseUtilityClass"/>
+    </rule>
+</ruleset>
