@@ -47,6 +47,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.kafka.core.KafkaTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("DeadLetterService")
@@ -64,7 +65,7 @@ class DeadLetterServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new DeadLetterService(repository, kafkaTemplate, 5);
+        service = new DeadLetterService(repository, kafkaTemplate, JsonMapper.shared(), 5);
         lenient().when(repository.save(any())).thenAnswer(call -> call.getArgument(0));
     }
 
@@ -77,7 +78,7 @@ class DeadLetterServiceTest {
             failed.headers().add("eventId", "id-1".getBytes(StandardCharsets.UTF_8));
             failed.headers().add("empty", null);
 
-            DeadLetter saved = service.record(failed, new IllegalStateException("boom"));
+            DeadLetter saved = service.record(failed, "delivery-ms-group", "boom");
 
             verify(repository).save(saved);
             assertThat(saved)
@@ -87,20 +88,46 @@ class DeadLetterServiceTest {
                             DeadLetter::getOffset,
                             DeadLetter::getKey,
                             DeadLetter::getPayload,
+                            DeadLetter::getConsumerGroup,
                             DeadLetter::getError,
                             DeadLetter::getAttempts,
                             DeadLetter::getStatus)
-                    .containsExactly("payment-events", 2, 42L, "key", "{\"a\":1}", "boom", 1, DeadLetterStatus.PENDING);
+                    .containsExactly(
+                            "payment-events",
+                            2,
+                            42L,
+                            "key",
+                            "{\"a\":1}",
+                            "delivery-ms-group",
+                            "boom",
+                            1,
+                            DeadLetterStatus.PENDING);
             assertThat(saved.getHeaders()).containsExactly(entry("eventId", "id-1"));
         }
 
         @Test
         void storesAnEmptyObjectWhenTheMessageHasNoBody() {
             DeadLetter saved = service.record(
-                    new ConsumerRecord<>("payment-events", 0, 0L, "key", null), new IllegalStateException("boom"));
+                    new ConsumerRecord<>("payment-events", 0, 0L, "key", null), "delivery-ms-group", "boom");
 
             assertThat(saved.getPayload()).isEqualTo("{}");
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"not json", "", "  ", "{\"a\":"})
+    void aBodyThatIsNotJsonIsStoredAsJsonAndSentBackUnchanged(String body) {
+        DeadLetter saved =
+                service.record(new ConsumerRecord<>("payment-events", 0, 0L, "key", body), "delivery-ms-group", "boom");
+        saved.setId(id);
+        stored(saved);
+        ArgumentCaptor<ProducerRecord<String, String>> sent = ArgumentCaptor.captor();
+        when(kafkaTemplate.send(sent.capture())).thenReturn(CompletableFuture.completedFuture(null));
+
+        service.reprocess(id);
+
+        assertThat(JsonMapper.shared().readTree(saved.getPayload()).asString()).isEqualTo(body);
+        assertThat(sent.getValue().value()).isEqualTo(body);
     }
 
     @Nested
@@ -187,7 +214,7 @@ class DeadLetterServiceTest {
 
         @Test
         void staysPendingWhenKafkaTakesTooLong() {
-            service = new DeadLetterService(repository, kafkaTemplate, 0);
+            service = new DeadLetterService(repository, kafkaTemplate, JsonMapper.shared(), 0);
             DeadLetter deadLetter = stored(deadLetter());
             when(kafkaTemplate.send(anyRecord())).thenReturn(new CompletableFuture<>());
 

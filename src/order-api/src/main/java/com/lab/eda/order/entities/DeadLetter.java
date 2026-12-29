@@ -30,6 +30,10 @@ public class DeadLetter extends BaseEntity {
     @Column(columnDefinition = "jsonb")
     private Map<String, String> headers;
 
+    /** Group of the service that could not process the event. */
+    @Column(name = "consumer_group")
+    private String consumerGroup;
+
     @Column(columnDefinition = "text")
     private String error;
 
@@ -86,6 +90,14 @@ public class DeadLetter extends BaseEntity {
 
     public void setHeaders(Map<String, String> headers) {
         this.headers = headers;
+    }
+
+    public String getConsumerGroup() {
+        return consumerGroup;
+    }
+
+    public void setConsumerGroup(String consumerGroup) {
+        this.consumerGroup = consumerGroup;
     }
 
     public String getError() {

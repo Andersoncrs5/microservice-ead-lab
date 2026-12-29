@@ -23,6 +23,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 public class DeadLetterService {
@@ -31,19 +34,22 @@ public class DeadLetterService {
 
     private final DeadLetterRepository deadLetterRepository;
     private final KafkaTemplate<String, String> kafkaTemplate;
+    private final ObjectMapper objectMapper;
     private final long sendTimeoutSeconds;
 
     public DeadLetterService(
             DeadLetterRepository deadLetterRepository,
             KafkaTemplate<String, String> kafkaTemplate,
+            ObjectMapper objectMapper,
             @Value("${outbox.publisher.send-timeout-seconds:5}") long sendTimeoutSeconds) {
         this.deadLetterRepository = deadLetterRepository;
         this.kafkaTemplate = kafkaTemplate;
+        this.objectMapper = objectMapper;
         this.sendTimeoutSeconds = sendTimeoutSeconds;
     }
 
     @Transactional
-    public DeadLetter record(ConsumerRecord<String, String> consumerRecord, Throwable error) {
+    public DeadLetter record(ConsumerRecord<String, String> consumerRecord, String consumerGroup, String error) {
         Map<String, String> headers = new LinkedHashMap<>();
         for (Header header : consumerRecord.headers()) {
             if (header.value() != null) {
@@ -56,9 +62,10 @@ public class DeadLetterService {
         deadLetter.setPartition(consumerRecord.partition());
         deadLetter.setOffset(consumerRecord.offset());
         deadLetter.setKey(consumerRecord.key());
-        deadLetter.setPayload(consumerRecord.value() == null ? "{}" : consumerRecord.value());
+        deadLetter.setPayload(toJson(consumerRecord.value()));
         deadLetter.setHeaders(headers);
-        deadLetter.setError(error.getMessage());
+        deadLetter.setConsumerGroup(consumerGroup);
+        deadLetter.setError(error);
         deadLetter.setAttempts(1);
         deadLetter.setStatus(DeadLetterStatus.PENDING);
 
@@ -98,7 +105,7 @@ public class DeadLetterService {
                 deadLetterRepository.findById(id).orElseThrow(() -> new DeadLetterNotFoundException(id));
 
         ProducerRecord<String, String> producerRecord =
-                new ProducerRecord<>(deadLetter.getTopic(), deadLetter.getKey(), deadLetter.getPayload());
+                new ProducerRecord<>(deadLetter.getTopic(), deadLetter.getKey(), fromJson(deadLetter.getPayload()));
 
         if (deadLetter.getHeaders() != null) {
             deadLetter.getHeaders().forEach((k, v) -> {
@@ -132,5 +139,24 @@ public class DeadLetterService {
                 deadLetterRepository.findById(id).orElseThrow(() -> new DeadLetterNotFoundException(id));
         deadLetter.setStatus(DeadLetterStatus.DISCARDED);
         return DeadLetterResponse.from(deadLetterRepository.save(deadLetter));
+    }
+
+    /** The payload column is jsonb, so a body that is not valid JSON is kept as a JSON string. */
+    private String toJson(String body) {
+        if (body == null) {
+            return "{}";
+        }
+        try {
+            // An empty body parses to a missing node, but jsonb does not accept it.
+            return objectMapper.readTree(body).isMissingNode() ? objectMapper.writeValueAsString(body) : body;
+        } catch (JacksonException ex) {
+            return objectMapper.writeValueAsString(body);
+        }
+    }
+
+    /** Reverts {@link #toJson}: events are always JSON objects, so a JSON string is a body that was wrapped. */
+    private String fromJson(String payload) {
+        JsonNode node = objectMapper.readTree(payload);
+        return node.isString() ? node.asString() : payload;
     }
 }

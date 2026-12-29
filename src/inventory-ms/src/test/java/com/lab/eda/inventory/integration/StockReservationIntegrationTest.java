@@ -172,11 +172,15 @@ class StockReservationIntegrationTest {
     }
 
     @Test
-    void aMalformedEventDoesNotBlockTheNextOnes() {
-        int partition =
-                kafka.send(ORDERS, UUID.randomUUID(), UUID.randomUUID(), "OrderCreated", TRACEPARENT, "not json");
+    void aMalformedEventBecomesADeadLetterAndDoesNotBlockTheNextOnes() {
+        UUID orderId = UUID.randomUUID();
+        int partition = kafka.send(ORDERS, orderId, UUID.randomUUID(), "OrderCreated", TRACEPARENT, "not json");
 
         awaitPartitionProcessed(partition);
+        ConsumerRecord<String, String> deadLetter = kafka.awaitEvent("dead-letters", orderId, "OrderCreated");
+        assertThat(deadLetter.value()).isEqualTo("not json");
+        assertThat(KafkaProbe.header(deadLetter, "kafka_dlt-original-topic")).isEqualTo(ORDERS);
+        assertThat(KafkaProbe.header(deadLetter, "deadLetterError")).isNotBlank();
     }
 
     @Test

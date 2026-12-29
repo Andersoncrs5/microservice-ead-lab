@@ -23,7 +23,11 @@ public class KafkaTestConfiguration {
     @Bean
     NewTopics topics() {
         return new NewTopics(
-                topic("order-events"), topic("inventory-events"), topic("payment-events"), topic("delivery-events"));
+                topic("order-events"),
+                topic("inventory-events"),
+                topic("payment-events"),
+                topic("delivery-events"),
+                topic("dead-letters"));
     }
 
     @Bean

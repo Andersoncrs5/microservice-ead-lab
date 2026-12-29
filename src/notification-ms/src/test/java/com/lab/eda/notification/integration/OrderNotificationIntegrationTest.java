@@ -14,6 +14,7 @@ import com.lab.eda.notification.support.Mailbox.Email;
 import com.lab.eda.notification.support.ServiceIntegration;
 import java.time.Duration;
 import java.util.UUID;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -93,10 +94,14 @@ class OrderNotificationIntegrationTest {
     }
 
     @Test
-    void aMalformedEventDoesNotBlockTheNextOnes() {
+    void aMalformedEventBecomesADeadLetterAndDoesNotBlockTheNextOnes() {
         int partition = send(UUID.randomUUID(), "OrderConfirmed", "not json");
 
         awaitPartitionProcessed(partition);
+        ConsumerRecord<String, String> deadLetter = kafka.awaitEvent("dead-letters", orderId, "OrderConfirmed");
+        assertThat(deadLetter.value()).isEqualTo("not json");
+        assertThat(KafkaProbe.header(deadLetter, "kafka_dlt-original-topic")).isEqualTo(ORDERS);
+        assertThat(KafkaProbe.header(deadLetter, "deadLetterError")).isNotBlank();
     }
 
     /** Sends one more event to the partition and waits for its result: everything before it was consumed. */

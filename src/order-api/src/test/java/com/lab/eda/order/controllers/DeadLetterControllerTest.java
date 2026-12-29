@@ -130,6 +130,7 @@ class DeadLetterControllerTest {
                 "key",
                 "{}",
                 Map.of("eventType", "PaymentRefused"),
+                "payment-ms-group",
                 "boom",
                 1,
                 status,

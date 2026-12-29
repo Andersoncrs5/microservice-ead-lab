@@ -92,10 +92,14 @@ class DeliverySagaIntegrationTest {
     }
 
     @Test
-    void aMalformedEventDoesNotBlockTheNextOnes() {
+    void aMalformedEventBecomesADeadLetterAndDoesNotBlockTheNextOnes() {
         int partition = kafka.send(PAYMENTS, orderId, UUID.randomUUID(), "PaymentApproved", TRACEPARENT, "not json");
 
         awaitPartitionProcessed(partition);
+        ConsumerRecord<String, String> deadLetter = kafka.awaitEvent("dead-letters", orderId, "PaymentApproved");
+        assertThat(deadLetter.value()).isEqualTo("not json");
+        assertThat(KafkaProbe.header(deadLetter, "kafka_dlt-original-topic")).isEqualTo(PAYMENTS);
+        assertThat(KafkaProbe.header(deadLetter, "deadLetterError")).isNotBlank();
     }
 
     /** Sends one more event to the partition and waits for its answer: everything before it was consumed. */

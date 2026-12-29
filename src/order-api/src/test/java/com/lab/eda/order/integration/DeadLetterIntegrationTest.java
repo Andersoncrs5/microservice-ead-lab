@@ -2,6 +2,7 @@ package com.lab.eda.order.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
+import static org.awaitility.Awaitility.await;
 
 import com.lab.eda.order.dto.response.DeadLetterResponse;
 import com.lab.eda.order.entities.DeadLetter;
@@ -11,6 +12,8 @@ import com.lab.eda.order.services.DeadLetterService;
 import com.lab.eda.order.support.KafkaProbe;
 import com.lab.eda.order.support.ServiceIntegration;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Objects;
 import java.util.UUID;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.junit.jupiter.api.DisplayName;
@@ -57,6 +60,35 @@ class DeadLetterIntegrationTest {
                 .containsOnly(entry("eventType", "UnknownEvent"), entry("eventId", eventId.toString()));
         assertThat(stored.getError()).isEqualTo("boom");
         assertThat(stored.getStatus()).isEqualTo(DeadLetterStatus.PENDING);
+    }
+
+    @Test
+    void anEventThisServiceCannotProcessBecomesADeadLetter() {
+        kafka.send("inventory-events", orderId, eventId, "StockRejected", null, "not json");
+
+        DeadLetterResponse stored = awaitDeadLetter();
+
+        assertThat(stored)
+                .extracting(
+                        DeadLetterResponse::topic,
+                        DeadLetterResponse::consumerGroup,
+                        DeadLetterResponse::payload,
+                        DeadLetterResponse::status)
+                .containsExactly("inventory-events", "order-api-group", "\"not json\"", DeadLetterStatus.PENDING);
+        assertThat(stored.headers())
+                .containsOnly(entry("eventType", "StockRejected"), entry("eventId", eventId.toString()));
+        assertThat(stored.error()).isNotBlank();
+    }
+
+    private DeadLetterResponse awaitDeadLetter() {
+        return await().atMost(Duration.ofSeconds(30))
+                .until(
+                        () -> deadLetterRepository.findAll().stream()
+                                .filter(deadLetter -> orderId.toString().equals(deadLetter.getKey()))
+                                .map(DeadLetterResponse::from)
+                                .findFirst()
+                                .orElse(null),
+                        Objects::nonNull);
     }
 
     @Test
@@ -119,9 +151,7 @@ class DeadLetterIntegrationTest {
                 new ConsumerRecord<>(topic, 0, 1L, orderId.toString(), "{\"orderId\": \"" + orderId + "\"}");
         failed.headers().add("eventType", "UnknownEvent".getBytes(StandardCharsets.UTF_8));
         failed.headers().add("eventId", eventId.toString().getBytes(StandardCharsets.UTF_8));
-        return deadLetterService
-                .record(failed, new IllegalStateException("boom"))
-                .getId();
+        return deadLetterService.record(failed, "delivery-ms-group", "boom").getId();
     }
 
     private DeadLetterResponse body(MvcTestResult result) {
