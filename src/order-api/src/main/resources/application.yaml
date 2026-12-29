@@ -62,6 +62,10 @@ management:
         spring.kafka.listener: true
         outbox.publish.delay: true
         order.saga.duration: true
+      # Buckets stop at 30s by default, and a backlog makes events wait for minutes.
+      maximum-expected-value:
+        outbox.publish.delay: 10m
+        order.saga.duration: 10m
   # Metrics are scraped from /actuator/prometheus (ADR-0003), so no OTLP push for metrics or logs.
   otlp:
     metrics:
