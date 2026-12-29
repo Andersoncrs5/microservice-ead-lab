@@ -85,9 +85,12 @@ public class DeadLetterService {
 
     @Transactional(readOnly = true)
     public Page<DeadLetterResponse> list(String topic, DeadLetterStatus status, Pageable pageable) {
+        boolean hasTopic = topic != null && !topic.isBlank();
         Page<DeadLetter> page;
-        if (topic != null && !topic.isBlank() && status != null) {
+        if (hasTopic && status != null) {
             page = deadLetterRepository.findByTopicAndStatus(topic, status, pageable);
+        } else if (hasTopic) {
+            page = deadLetterRepository.findByTopic(topic, pageable);
         } else if (status != null) {
             page = deadLetterRepository.findByStatus(status, pageable);
         } else {

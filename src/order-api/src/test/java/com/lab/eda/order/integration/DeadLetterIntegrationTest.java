@@ -141,6 +141,22 @@ class DeadLetterIntegrationTest {
     }
 
     @Test
+    void listFiltersByTopicAlone() {
+        String topic = "topic-" + UUID.randomUUID();
+        UUID pending = recordDeadLetter(topic);
+        UUID discarded = recordDeadLetter(topic);
+        recordDeadLetter("another-topic");
+        deadLetterService.discard(discarded);
+
+        assertThat(mvc.get().uri("/dead-letters?topic={topic}", topic))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.content[*].id")
+                .asArray()
+                .containsExactlyInAnyOrder(pending.toString(), discarded.toString());
+    }
+
+    @Test
     void answers404ForAnUnknownDeadLetter() {
         assertThat(mvc.post().uri("/dead-letters/{id}/reprocess", UUID.randomUUID()))
                 .hasStatus(HttpStatus.NOT_FOUND);

@@ -176,6 +176,15 @@ class DeadLetterServiceTest {
         }
 
         @Test
+        void filtersOnlyByTopicWhenThereIsNoStatus() {
+            when(repository.findByTopic("payment-events", pageable)).thenReturn(page);
+
+            assertThat(service.list("payment-events", null, pageable))
+                    .extracting(DeadLetterResponse::id)
+                    .containsExactly(id);
+        }
+
+        @Test
         void returnsEverythingWithoutFilters() {
             when(repository.findAll(pageable)).thenReturn(page);
 
