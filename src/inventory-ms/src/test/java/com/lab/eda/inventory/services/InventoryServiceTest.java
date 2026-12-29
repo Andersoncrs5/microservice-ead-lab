@@ -184,6 +184,60 @@ class InventoryServiceTest {
         verifyNoMoreInteractions(inboxEventRepository);
     }
 
+    @Test
+    void givesBackTheStockOfACancelledOrder() {
+        Product keyboard = product(8);
+        keyboard.setReservedQty(2);
+        StockReservation reservation = reserved(keyboard, 2);
+
+        service.handleOrderCancelled(eventId, "OrderCancelled", orderId);
+
+        assertThat(keyboard)
+                .extracting(Product::getAvailableQty, Product::getReservedQty)
+                .containsExactly(10, 0);
+        assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.RELEASED);
+        assertRecordedInInbox("OrderCancelled");
+        verifyNoInteractions(outboxEventRepository);
+    }
+
+    @Test
+    void onlyRecordsACancellationOfAnOrderWithoutReservations() {
+        when(reservationRepository.findByOrderIdAndStatus(orderId, ReservationStatus.RESERVED))
+                .thenReturn(List.of());
+
+        service.handleOrderCancelled(eventId, "OrderCancelled", orderId);
+
+        verifyNoInteractions(productRepository, outboxEventRepository);
+        assertRecordedInInbox("OrderCancelled");
+    }
+
+    @Test
+    void doesNotGiveBackTheStockTwiceForTheSameEvent() {
+        when(inboxEventRepository.existsByEventId(eventId)).thenReturn(true);
+
+        service.handleOrderCancelled(eventId, "OrderCancelled", orderId);
+
+        verifyNoInteractions(productRepository, reservationRepository, outboxEventRepository);
+    }
+
+    private StockReservation reserved(Product product, int quantity) {
+        StockReservation reservation = new StockReservation();
+        reservation.setOrderId(orderId);
+        reservation.setProductId(product.getId());
+        reservation.setQuantity(quantity);
+        when(reservationRepository.findByOrderIdAndStatus(orderId, ReservationStatus.RESERVED))
+                .thenReturn(List.of(reservation));
+        return reservation;
+    }
+
+    private void assertRecordedInInbox(String eventType) {
+        ArgumentCaptor<InboxEvent> inbox = ArgumentCaptor.captor();
+        verify(inboxEventRepository).save(inbox.capture());
+        assertThat(inbox.getValue())
+                .extracting(InboxEvent::getEventId, InboxEvent::getEventType)
+                .containsExactly(eventId, eventType);
+    }
+
     private void assertRejected(String reason) {
         OutboxEvent outbox = savedOutboxEvent();
         assertThat(outbox)

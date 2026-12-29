@@ -90,7 +90,7 @@ public class InventoryService {
         }
 
         if (rejectionReason != null) {
-            rollbackPartialReservations(createdReservations);
+            releaseReservations(createdReservations);
             saveOutboxEvent(
                     event.orderId(),
                     EVENT_TYPE_STOCK_REJECTED,
@@ -107,8 +107,25 @@ public class InventoryService {
         recordInboxEvent(eventId, eventType);
     }
 
-    private void rollbackPartialReservations(List<StockReservation> createdReservations) {
-        for (StockReservation reservation : createdReservations) {
+    /** Compensates the reservation when a later step of the saga cancels the order. */
+    @Retry(name = "inventory-reserve")
+    @Transactional
+    public void handleOrderCancelled(UUID eventId, String eventType, UUID orderId) {
+        if (inboxEventRepository.existsByEventId(eventId)) {
+            log.info("Duplicate event ignored eventId={} orderId={}", eventId, orderId);
+            return;
+        }
+
+        List<StockReservation> reservations =
+                reservationRepository.findByOrderIdAndStatus(orderId, ReservationStatus.RESERVED);
+        releaseReservations(reservations);
+        log.info("Released {} reservations of cancelled orderId={}", reservations.size(), orderId);
+
+        recordInboxEvent(eventId, eventType);
+    }
+
+    private void releaseReservations(List<StockReservation> reservations) {
+        for (StockReservation reservation : reservations) {
             productRepository.findById(reservation.getProductId()).ifPresent(product -> {
                 product.release(reservation.getQuantity());
                 productRepository.save(product);

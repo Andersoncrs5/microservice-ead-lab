@@ -127,6 +127,35 @@ class StockReservationIntegrationTest {
     }
 
     @Test
+    void givesBackTheStockWhenTheOrderIsCancelled() {
+        Product product = savedProduct(10);
+        UUID orderId = UUID.randomUUID();
+        UUID cancellationId = UUID.randomUUID();
+        sendOrderCreated(UUID.randomUUID(), order(orderId, item(product, 4)));
+        kafka.awaitEvent(INVENTORY, orderId, "StockReserved");
+        assertStock(product, 6, 4);
+
+        sendOrderCancelled(cancellationId, orderId);
+        int partition = sendOrderCancelled(cancellationId, orderId);
+        awaitPartitionProcessed(partition);
+
+        assertStock(product, 10, 0);
+        assertThat(reservationRepository.findByOrderId(orderId))
+                .extracting(StockReservation::getStatus)
+                .containsExactly(ReservationStatus.RELEASED);
+    }
+
+    private int sendOrderCancelled(UUID eventId, UUID orderId) {
+        return kafka.send(
+                ORDERS,
+                orderId,
+                eventId,
+                "OrderCancelled",
+                TRACEPARENT,
+                "{\"orderId\": \"" + orderId + "\", \"reason\": \"Payment refused\"}");
+    }
+
+    @Test
     void aRedeliveredEventReservesOnlyOnce() {
         Product product = savedProduct(10);
         UUID orderId = UUID.randomUUID();

@@ -65,9 +65,22 @@ class OrderEventsListenerTest {
         verify(inventoryService).handleOrderCreated(eventId, "OrderCreated", null, order);
     }
 
+    @Test
+    void passesOrderCancelledToTheService() {
+        UUID orderId = UUID.randomUUID();
+
+        listener.onMessage(event(
+                TOPIC,
+                eventId.toString(),
+                "OrderCancelled",
+                "{\"orderId\": \"" + orderId + "\", \"reason\": \"Payment refused\"}"));
+
+        verify(inventoryService).handleOrderCancelled(eventId, "OrderCancelled", orderId);
+    }
+
     @ParameterizedTest
     @NullSource
-    @ValueSource(strings = {"OrderConfirmed", "OrderCancelled", "SomethingElse"})
+    @ValueSource(strings = {"OrderConfirmed", "SomethingElse"})
     void ignoresOtherEvents(String eventType) {
         listener.onMessage(event(TOPIC, eventId.toString(), eventType, "{}"));
 

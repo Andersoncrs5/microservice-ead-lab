@@ -1,5 +1,6 @@
 package com.lab.eda.inventory.messaging;
 
+import com.lab.eda.inventory.events.OrderCancelledEvent;
 import com.lab.eda.inventory.events.OrderCreatedEvent;
 import com.lab.eda.inventory.services.InventoryService;
 import java.nio.charset.StandardCharsets;
@@ -38,22 +39,27 @@ public class OrderEventsListener {
             return;
         }
 
-        if ("OrderCreated".equals(eventType)) {
-            UUID eventId = UUID.fromString(requiredHeader(record, HEADER_EVENT_ID));
-            String traceparent = headerAsString(record, HEADER_TRACEPARENT);
-            OrderCreatedEvent event = deserializeOrderCreated(record.value());
-
-            inventoryService.handleOrderCreated(eventId, eventType, traceparent, event);
+        switch (eventType) {
+            case "OrderCreated" -> {
+                UUID eventId = UUID.fromString(requiredHeader(record, HEADER_EVENT_ID));
+                String traceparent = headerAsString(record, HEADER_TRACEPARENT);
+                OrderCreatedEvent event = deserialize(record.value(), OrderCreatedEvent.class);
+                inventoryService.handleOrderCreated(eventId, eventType, traceparent, event);
+            }
+            case "OrderCancelled" -> {
+                UUID eventId = UUID.fromString(requiredHeader(record, HEADER_EVENT_ID));
+                OrderCancelledEvent event = deserialize(record.value(), OrderCancelledEvent.class);
+                inventoryService.handleOrderCancelled(eventId, eventType, event.orderId());
+            }
+            default -> log.debug("Ignoring eventType={} on order-events", eventType);
         }
-
-        log.debug("Ignoring eventType={} on order-events", eventType);
     }
 
-    private OrderCreatedEvent deserializeOrderCreated(String payload) {
+    private <T> T deserialize(String payload, Class<T> type) {
         try {
-            return objectMapper.readValue(payload, OrderCreatedEvent.class);
+            return objectMapper.readValue(payload, type);
         } catch (JacksonException ex) {
-            throw new IllegalStateException("Failed to deserialize OrderCreatedEvent", ex);
+            throw new IllegalStateException("Failed to deserialize " + type.getSimpleName(), ex);
         }
     }
 
