@@ -93,8 +93,7 @@ public class OrderSagaService {
             saveOutboxEvent(
                     order.getId(),
                     EVENT_TYPE_ORDER_CANCELLED,
-                    serialize(new OrderCancelledEvent(
-                            order.getId(), order.getCustomerId(), reason, Instant.now())),
+                    serialize(new OrderCancelledEvent(order.getId(), order.getCustomerId(), reason, Instant.now())),
                     traceparent);
             log.info("Order cancelled orderId={} reason={}", orderId, reason);
         }

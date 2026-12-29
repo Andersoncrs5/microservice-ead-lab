@@ -3,18 +3,24 @@ package com.lab.eda.order.entities;
 import com.lab.eda.order.entities.enums.DeadLetterStatus;
 import com.lab.eda.order.shared.entities.BaseEntity;
 import jakarta.persistence.*;
+import java.util.Map;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
-
-import java.util.Map;
 
 @Entity
 @Table(name = "dead_letters")
 public class DeadLetter extends BaseEntity {
-    @Column(nullable = false) private String topic;
-    @Column(name = "kafka_partition", nullable = false) private Integer partition;
-    @Column(name = "kafka_offset", nullable = false) private Long offset;
-    @Column(name = "message_key") private String key;
+    @Column(nullable = false)
+    private String topic;
+
+    @Column(name = "kafka_partition", nullable = false)
+    private Integer partition;
+
+    @Column(name = "kafka_offset", nullable = false)
+    private Long offset;
+
+    @Column(name = "message_key")
+    private String key;
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb", nullable = false)
@@ -24,8 +30,11 @@ public class DeadLetter extends BaseEntity {
     @Column(columnDefinition = "jsonb")
     private Map<String, String> headers;
 
-    @Column(columnDefinition = "text") private String error;
-    @Column(nullable = false) private Integer attempts = 0;
+    @Column(columnDefinition = "text")
+    private String error;
+
+    @Column(nullable = false)
+    private Integer attempts = 0;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

@@ -12,15 +12,13 @@ import org.springframework.data.repository.query.Param;
 
 public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> {
 
-    @Query(
-            value = """
+    @Query(value = """
                     SELECT * FROM outbox
                     WHERE status = 'PENDING'
                     ORDER BY created_at
                     LIMIT :batchSize
                     FOR UPDATE SKIP LOCKED
-                    """,
-            nativeQuery = true)
+                    """, nativeQuery = true)
     List<OutboxEvent> lockNextBatch(@Param("batchSize") int batchSize);
 
     @Modifying

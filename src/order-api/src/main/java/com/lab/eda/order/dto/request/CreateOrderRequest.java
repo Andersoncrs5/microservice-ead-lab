@@ -7,8 +7,5 @@ import java.util.List;
 import java.util.UUID;
 
 public record CreateOrderRequest(
-        @NotNull(message = "customerId is required")
-        UUID customerId,
-        @NotEmpty(message = "items must not be empty")
-        List<@Valid OrderItemRequest> items
-) {}
+        @NotNull(message = "customerId is required") UUID customerId,
+        @NotEmpty(message = "items must not be empty") List<@Valid OrderItemRequest> items) {}

@@ -54,7 +54,11 @@ public class NotificationService {
             notification.setStatus(NotificationStatus.SENT);
             notification.setSentAt(Instant.now());
         } catch (RuntimeException ex) {
-            log.warn("Failed to send notification email for orderId={} type={}: {}", orderId, eventType, ex.getMessage());
+            log.warn(
+                    "Failed to send notification email for orderId={} type={}: {}",
+                    orderId,
+                    eventType,
+                    ex.getMessage());
             notification.setStatus(NotificationStatus.FAILED);
         }
 

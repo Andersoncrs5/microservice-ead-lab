@@ -49,13 +49,7 @@ public class PaymentService {
     }
 
     @Transactional
-    public void processPayment(
-            UUID eventId,
-            String eventType,
-            String traceparent,
-            UUID orderId,
-            BigDecimal amount
-    ) {
+    public void processPayment(UUID eventId, String eventType, String traceparent, UUID orderId, BigDecimal amount) {
         if (inboxEventRepository.existsByEventId(eventId)) {
             log.info("Duplicate payment event ignored eventId={} orderId={}", eventId, orderId);
             return;
@@ -77,8 +71,7 @@ public class PaymentService {
                     orderId,
                     EVENT_TYPE_PAYMENT_APPROVED,
                     serialize(new PaymentApprovedEvent(orderId, saved.getId(), saved.getAmount(), Instant.now())),
-                    traceparent
-            );
+                    traceparent);
         } else {
             payment.refuse();
             Payment saved = paymentRepository.save(payment);
@@ -87,8 +80,7 @@ public class PaymentService {
                     EVENT_TYPE_PAYMENT_REFUSED,
                     serialize(new PaymentRefusedEvent(
                             orderId, saved.getId(), saved.getAmount(), decision.reason(), Instant.now())),
-                    traceparent
-            );
+                    traceparent);
         }
 
         recordInboxEvent(eventId, eventType);

@@ -3,7 +3,6 @@ package com.lab.eda.order.entities;
 import com.lab.eda.order.entities.enums.OrderStatus;
 import com.lab.eda.order.shared.entities.BaseEntity;
 import jakarta.persistence.*;
-
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;

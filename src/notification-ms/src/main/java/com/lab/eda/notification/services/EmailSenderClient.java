@@ -18,8 +18,7 @@ public class EmailSenderClient {
     private final String fromAddress;
 
     public EmailSenderClient(
-            JavaMailSender mailSender,
-            @Value("${notification.mail.from:no-reply@eda-lab.local}") String fromAddress) {
+            JavaMailSender mailSender, @Value("${notification.mail.from:no-reply@eda-lab.local}") String fromAddress) {
         this.mailSender = mailSender;
         this.fromAddress = fromAddress;
     }

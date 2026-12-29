@@ -29,7 +29,9 @@ public class SagaPaymentListener {
         this.objectMapper = objectMapper;
     }
 
-    @KafkaListener(topics = {"inventory-events", "delivery-events"}, groupId = "payment-ms-group")
+    @KafkaListener(
+            topics = {"inventory-events", "delivery-events"},
+            groupId = "payment-ms-group")
     public void onMessage(ConsumerRecord<String, String> record) {
         String eventType = headerAsString(record, HEADER_EVENT_TYPE);
         if (eventType == null) {
@@ -52,10 +54,14 @@ public class SagaPaymentListener {
     }
 
     private BigDecimal extractAmount(JsonNode root) {
-        if (root.has("amount") && !root.path("amount").isMissingNode() && !root.path("amount").isNull()) {
+        if (root.has("amount")
+                && !root.path("amount").isMissingNode()
+                && !root.path("amount").isNull()) {
             return root.path("amount").decimalValue();
         }
-        if (root.has("total") && !root.path("total").isMissingNode() && !root.path("total").isNull()) {
+        if (root.has("total")
+                && !root.path("total").isMissingNode()
+                && !root.path("total").isNull()) {
             return root.path("total").decimalValue();
         }
         return BigDecimal.ONE;

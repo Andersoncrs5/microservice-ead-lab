@@ -3,20 +3,20 @@ package com.lab.eda.order.entities;
 import com.lab.eda.order.entities.enums.OutboxStatus;
 import com.lab.eda.order.shared.entities.BaseEntity;
 import jakarta.persistence.*;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
-
 import java.time.Instant;
 import java.util.UUID;
-
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "outbox", indexes = @Index(name = "idx_outbox_status_created", columnList = "status, created_at"))
 public class OutboxEvent extends BaseEntity {
     @Column(name = "aggregate_type", nullable = false)
     private String aggregateType;
+
     @Column(name = "aggregate_id", nullable = false)
     private UUID aggregateId;
+
     @Column(name = "event_type", nullable = false)
     private String eventType;
 
@@ -24,13 +24,15 @@ public class OutboxEvent extends BaseEntity {
     @Column(columnDefinition = "jsonb", nullable = false)
     private String payload;
 
-    @Column(length = 55) private String traceparent;
+    @Column(length = 55)
+    private String traceparent;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private OutboxStatus status = OutboxStatus.PENDING;
 
-    @Column(name = "sent_at") private Instant sentAt;
+    @Column(name = "sent_at")
+    private Instant sentAt;
 
     public String getAggregateType() {
         return aggregateType;

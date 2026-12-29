@@ -54,12 +54,7 @@ public class InventoryService {
 
     @Retry(name = "inventory-reserve")
     @Transactional
-    public void handleOrderCreated(
-            UUID eventId,
-            String eventType,
-            String traceparent,
-            OrderCreatedEvent event
-    ) {
+    public void handleOrderCreated(UUID eventId, String eventType, String traceparent, OrderCreatedEvent event) {
         if (inboxEventRepository.existsByEventId(eventId)) {
             log.info("Duplicate event ignored eventId={} orderId={}", eventId, event.orderId());
             return;
@@ -100,15 +95,13 @@ public class InventoryService {
                     event.orderId(),
                     EVENT_TYPE_STOCK_REJECTED,
                     serialize(new StockRejectedEvent(event.orderId(), rejectionReason, Instant.now())),
-                    traceparent
-            );
+                    traceparent);
         } else {
             saveOutboxEvent(
                     event.orderId(),
                     EVENT_TYPE_STOCK_RESERVED,
                     serialize(new StockReservedEvent(event.orderId(), reservedItems, Instant.now())),
-                    traceparent
-            );
+                    traceparent);
         }
 
         recordInboxEvent(eventId, eventType);

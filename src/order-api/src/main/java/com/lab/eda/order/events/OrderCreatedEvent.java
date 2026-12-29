@@ -6,13 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-public record OrderCreatedEvent(
-        UUID orderId,
-        UUID customerId,
-        BigDecimal total,
-        List<Item> items,
-        Instant occurredAt
-) {
+public record OrderCreatedEvent(UUID orderId, UUID customerId, BigDecimal total, List<Item> items, Instant occurredAt) {
 
     public record Item(UUID productId, Integer quantity, BigDecimal unitPrice) {}
 
@@ -20,7 +14,6 @@ public record OrderCreatedEvent(
         List<Item> eventItems = order.getItems().stream()
                 .map(i -> new Item(i.getProductId(), i.getQuantity(), i.getUnitPrice()))
                 .toList();
-        return new OrderCreatedEvent(
-                order.getId(), order.getCustomerId(), order.getTotal(), eventItems, Instant.now());
+        return new OrderCreatedEvent(order.getId(), order.getCustomerId(), order.getTotal(), eventItems, Instant.now());
     }
 }

@@ -54,15 +54,13 @@ public class DeliveryService {
     }
 
     @Transactional
-    public void scheduleForOrder(
-            UUID eventId, String eventType, String traceparent, UUID orderId, String address) {
+    public void scheduleForOrder(UUID eventId, String eventType, String traceparent, UUID orderId, String address) {
         if (inboxEventRepository.existsByEventId(eventId)) {
             log.info("Duplicate delivery event ignored eventId={} orderId={}", eventId, orderId);
             return;
         }
 
-        String resolvedAddress =
-                (address == null || address.isBlank()) ? DEFAULT_ADDRESS : address;
+        String resolvedAddress = (address == null || address.isBlank()) ? DEFAULT_ADDRESS : address;
 
         Delivery delivery = deliveryRepository.findByOrderId(orderId).orElseGet(() -> {
             Delivery created = new Delivery();
@@ -78,8 +76,7 @@ public class DeliveryService {
             saveOutboxEvent(
                     orderId,
                     EVENT_TYPE_DELIVERY_SCHEDULED,
-                    serialize(new DeliveryScheduledEvent(
-                            orderId, saved.getId(), saved.getAddress(), Instant.now())),
+                    serialize(new DeliveryScheduledEvent(orderId, saved.getId(), saved.getAddress(), Instant.now())),
                     traceparent);
         } else {
             delivery.markFailed();
@@ -88,11 +85,7 @@ public class DeliveryService {
                     orderId,
                     EVENT_TYPE_DELIVERY_FAILED,
                     serialize(new DeliveryFailedEvent(
-                            orderId,
-                            saved.getId(),
-                            saved.getAddress(),
-                            result.reason(),
-                            Instant.now())),
+                            orderId, saved.getId(), saved.getAddress(), result.reason(), Instant.now())),
                     traceparent);
         }
 

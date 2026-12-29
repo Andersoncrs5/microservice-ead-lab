@@ -7,13 +7,11 @@ import java.math.BigDecimal;
 import java.util.UUID;
 
 public record OrderItemRequest(
-        @NotNull(message = "productId is required")
-        UUID productId,
+        @NotNull(message = "productId is required") UUID productId,
 
         @NotNull(message = "quantity is required") @Min(value = 1, message = "quantity must be at least 1")
         Integer quantity,
 
         @NotNull(message = "unitPrice is required")
         @DecimalMin(value = "0.01", message = "unitPrice must be greater than zero")
-        BigDecimal unitPrice
-) {}
+        BigDecimal unitPrice) {}

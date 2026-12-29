@@ -13,8 +13,7 @@ public class PaymentGatewayClient {
 
     private final BigDecimal refusalThreshold;
 
-    public PaymentGatewayClient(
-            @Value("${payment.gateway.refusal-threshold:10000.00}") BigDecimal refusalThreshold) {
+    public PaymentGatewayClient(@Value("${payment.gateway.refusal-threshold:10000.00}") BigDecimal refusalThreshold) {
         this.refusalThreshold = refusalThreshold;
     }
 

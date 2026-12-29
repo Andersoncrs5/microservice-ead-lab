@@ -9,8 +9,6 @@ import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-
-import io.github.resilience4j.retry.annotation.Retry;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -114,8 +112,7 @@ public class OutboxPublisher {
         record.headers().add(HEADER_EVENT_TYPE, event.getEventType().getBytes(StandardCharsets.UTF_8));
 
         if (event.getTraceparent() != null && !event.getTraceparent().isBlank()) {
-            record.headers()
-                    .add(HEADER_TRACEPARENT, event.getTraceparent().getBytes(StandardCharsets.UTF_8));
+            record.headers().add(HEADER_TRACEPARENT, event.getTraceparent().getBytes(StandardCharsets.UTF_8));
         }
 
         return record;

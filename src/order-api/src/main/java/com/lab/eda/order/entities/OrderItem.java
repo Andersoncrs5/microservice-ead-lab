@@ -2,7 +2,6 @@ package com.lab.eda.order.entities;
 
 import com.lab.eda.order.shared.entities.BaseEntity;
 import jakarta.persistence.*;
-
 import java.math.BigDecimal;
 import java.util.UUID;
 

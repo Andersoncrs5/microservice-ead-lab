@@ -71,8 +71,7 @@ public class InventoryOutboxPublisher {
                     event.getId(),
                     event.getEventType(),
                     INVENTORY_TOPIC,
-                    event.getAggregateId()
-            );
+                    event.getAggregateId());
 
             return true;
         } catch (InterruptedException ex) {
@@ -95,8 +94,7 @@ public class InventoryOutboxPublisher {
         record.headers().add(HEADER_EVENT_ID, event.getId().toString().getBytes(StandardCharsets.UTF_8));
         record.headers().add(HEADER_EVENT_TYPE, event.getEventType().getBytes(StandardCharsets.UTF_8));
         if (event.getTraceparent() != null && !event.getTraceparent().isBlank()) {
-            record.headers()
-                    .add(HEADER_TRACEPARENT, event.getTraceparent().getBytes(StandardCharsets.UTF_8));
+            record.headers().add(HEADER_TRACEPARENT, event.getTraceparent().getBytes(StandardCharsets.UTF_8));
         }
         return record;
     }
