@@ -46,6 +46,8 @@ class InventoryServiceTest {
 
     private static final String TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
 
+    private static final BigDecimal ORDER_TOTAL = new BigDecimal("349.90");
+
     private final UUID eventId = UUID.randomUUID();
     private final UUID orderId = UUID.randomUUID();
     private final ObjectMapper objectMapper = JsonMapper.builder().build();
@@ -116,6 +118,7 @@ class InventoryServiceTest {
                 .containsExactly("Inventory", orderId, "StockReserved", TRACEPARENT, OutboxStatus.PENDING);
         StockReservedEvent event = objectMapper.readValue(outbox.getPayload(), StockReservedEvent.class);
         assertThat(event.orderId()).isEqualTo(orderId);
+        assertThat(event.total()).as("amount payment-ms has to charge").isEqualByComparingTo(ORDER_TOTAL);
         assertThat(event.items()).containsExactly(new StockReservedEvent.ReservedItem(product.getId(), 4));
         assertThat(event.occurredAt()).isCloseTo(Instant.now(), within(10, ChronoUnit.SECONDS));
     }
@@ -199,7 +202,7 @@ class InventoryServiceTest {
 
     private void handle(OrderCreatedEvent.Item... items) {
         OrderCreatedEvent event =
-                new OrderCreatedEvent(orderId, UUID.randomUUID(), BigDecimal.TEN, List.of(items), Instant.now());
+                new OrderCreatedEvent(orderId, UUID.randomUUID(), ORDER_TOTAL, List.of(items), Instant.now());
         service.handleOrderCreated(eventId, "OrderCreated", TRACEPARENT, event);
     }
 

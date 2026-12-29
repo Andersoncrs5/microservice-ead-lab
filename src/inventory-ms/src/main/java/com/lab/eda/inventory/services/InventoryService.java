@@ -100,7 +100,7 @@ public class InventoryService {
             saveOutboxEvent(
                     event.orderId(),
                     EVENT_TYPE_STOCK_RESERVED,
-                    serialize(new StockReservedEvent(event.orderId(), reservedItems, Instant.now())),
+                    serialize(new StockReservedEvent(event.orderId(), event.total(), reservedItems, Instant.now())),
                     traceparent);
         }
 

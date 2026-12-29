@@ -145,6 +145,6 @@ class PaymentSagaIntegrationTest {
     }
 
     private static String stockReserved(UUID orderId, String amount) {
-        return "{\"orderId\": \"" + orderId + "\", \"amount\": " + amount + "}";
+        return "{\"orderId\": \"" + orderId + "\", \"items\": [], \"total\": " + amount + "}";
     }
 }

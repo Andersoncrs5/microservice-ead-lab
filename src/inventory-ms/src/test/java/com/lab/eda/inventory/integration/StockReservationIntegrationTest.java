@@ -73,6 +73,7 @@ class StockReservationIntegrationTest {
         ConsumerRecord<String, String> published = kafka.awaitEvent(INVENTORY, orderId, "StockReserved");
         StockReservedEvent event = objectMapper.readValue(published.value(), StockReservedEvent.class);
         assertThat(event.orderId()).isEqualTo(orderId);
+        assertThat(event.total()).isEqualByComparingTo(BigDecimal.TEN);
         assertThat(event.items()).containsExactly(new StockReservedEvent.ReservedItem(product.getId(), 4));
         assertThat(KafkaProbe.header(published, "traceparent")).isEqualTo(TRACEPARENT);
 
