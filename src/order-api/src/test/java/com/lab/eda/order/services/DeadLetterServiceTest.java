@@ -17,6 +17,7 @@ import com.lab.eda.order.entities.DeadLetter;
 import com.lab.eda.order.entities.enums.DeadLetterStatus;
 import com.lab.eda.order.repositories.DeadLetterRepository;
 import com.lab.eda.order.shared.exceptions.DeadLetterNotFoundException;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -55,6 +56,8 @@ class DeadLetterServiceTest {
 
     private final UUID id = UUID.randomUUID();
 
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+
     @Mock
     private DeadLetterRepository repository;
 
@@ -65,7 +68,8 @@ class DeadLetterServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new DeadLetterService(repository, kafkaTemplate, JsonMapper.shared(), 5);
+        service = new DeadLetterService(
+                repository, kafkaTemplate, JsonMapper.shared(), new DeadLetterMetrics(repository, registry), 5);
         lenient().when(repository.save(any())).thenAnswer(call -> call.getArgument(0));
     }
 
@@ -103,6 +107,11 @@ class DeadLetterServiceTest {
                             1,
                             DeadLetterStatus.PENDING);
             assertThat(saved.getHeaders()).containsExactly(entry("eventId", "id-1"));
+            assertThat(registry.get("dead.letters.recorded")
+                            .tags("origin_topic", "payment-events", "consumer_group", "delivery-ms-group")
+                            .counter()
+                            .count())
+                    .isOne();
         }
 
         @Test
@@ -128,6 +137,16 @@ class DeadLetterServiceTest {
 
         assertThat(JsonMapper.shared().readTree(saved.getPayload()).asString()).isEqualTo(body);
         assertThat(sent.getValue().value()).isEqualTo(body);
+    }
+
+    @Test
+    void metricsShowHowManyDeadLettersArePending() {
+        when(repository.countByStatus(DeadLetterStatus.PENDING)).thenReturn(4L);
+
+        SimpleMeterRegistry ownRegistry = new SimpleMeterRegistry();
+        new DeadLetterMetrics(repository, ownRegistry).refresh();
+
+        assertThat(ownRegistry.get("dead.letters.pending").gauge().value()).isEqualTo(4);
     }
 
     @Nested
@@ -214,7 +233,8 @@ class DeadLetterServiceTest {
 
         @Test
         void staysPendingWhenKafkaTakesTooLong() {
-            service = new DeadLetterService(repository, kafkaTemplate, JsonMapper.shared(), 0);
+            service = new DeadLetterService(
+                    repository, kafkaTemplate, JsonMapper.shared(), new DeadLetterMetrics(repository, registry), 0);
             DeadLetter deadLetter = stored(deadLetter());
             when(kafkaTemplate.send(anyRecord())).thenReturn(new CompletableFuture<>());
 

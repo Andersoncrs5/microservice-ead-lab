@@ -35,16 +35,19 @@ public class DeadLetterService {
     private final DeadLetterRepository deadLetterRepository;
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ObjectMapper objectMapper;
+    private final DeadLetterMetrics deadLetterMetrics;
     private final long sendTimeoutSeconds;
 
     public DeadLetterService(
             DeadLetterRepository deadLetterRepository,
             KafkaTemplate<String, String> kafkaTemplate,
             ObjectMapper objectMapper,
+            DeadLetterMetrics deadLetterMetrics,
             @Value("${outbox.publisher.send-timeout-seconds:5}") long sendTimeoutSeconds) {
         this.deadLetterRepository = deadLetterRepository;
         this.kafkaTemplate = kafkaTemplate;
         this.objectMapper = objectMapper;
+        this.deadLetterMetrics = deadLetterMetrics;
         this.sendTimeoutSeconds = sendTimeoutSeconds;
     }
 
@@ -70,6 +73,7 @@ public class DeadLetterService {
         deadLetter.setStatus(DeadLetterStatus.PENDING);
 
         DeadLetter saved = deadLetterRepository.save(deadLetter);
+        deadLetterMetrics.recorded(saved);
         log.warn(
                 "Saved dead letter id={} topic={} key={} error={}",
                 saved.getId(),

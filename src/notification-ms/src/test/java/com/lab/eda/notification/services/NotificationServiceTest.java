@@ -14,6 +14,7 @@ import com.lab.eda.notification.entities.Notification;
 import com.lab.eda.notification.entities.enums.NotificationStatus;
 import com.lab.eda.notification.repositories.InboxEventRepository;
 import com.lab.eda.notification.repositories.NotificationRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.UUID;
@@ -38,6 +39,8 @@ class NotificationServiceTest {
     private final UUID eventId = UUID.randomUUID();
     private final UUID orderId = UUID.randomUUID();
 
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+
     @Mock
     private NotificationRepository notificationRepository;
 
@@ -51,7 +54,8 @@ class NotificationServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new NotificationService(notificationRepository, inboxEventRepository, emailSenderClient, RECIPIENT);
+        service = new NotificationService(
+                notificationRepository, inboxEventRepository, emailSenderClient, registry, RECIPIENT);
     }
 
     @Test
@@ -109,6 +113,11 @@ class NotificationServiceTest {
         assertThat(savedNotification())
                 .extracting(Notification::getStatus, Notification::getSentAt)
                 .containsExactly(NotificationStatus.FAILED, null);
+        assertThat(registry.get("notifications")
+                        .tags("event_type", "OrderConfirmed", "status", "FAILED")
+                        .counter()
+                        .count())
+                .isOne();
         assertRecordedInInbox("OrderConfirmed");
     }
 

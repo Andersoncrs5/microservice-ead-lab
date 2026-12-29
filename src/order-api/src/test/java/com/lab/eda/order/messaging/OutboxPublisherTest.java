@@ -14,12 +14,14 @@ import static org.mockito.Mockito.when;
 import com.lab.eda.order.entities.OutboxEvent;
 import com.lab.eda.order.entities.enums.OutboxStatus;
 import com.lab.eda.order.repositories.OutboxEventRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -47,6 +49,8 @@ class OutboxPublisherTest {
     private static final int BATCH_SIZE = 20;
     private static final String TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
 
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+
     @Mock
     private OutboxEventRepository outboxEventRepository;
 
@@ -64,7 +68,13 @@ class OutboxPublisherTest {
     @BeforeEach
     void setUp() {
         when(circuitBreakerFactory.create("outbox-kafka-publisher")).thenReturn(new ClosedCircuitBreaker());
-        publisher = new OutboxPublisher(outboxEventRepository, kafkaTemplate, circuitBreakerFactory, BATCH_SIZE, 5);
+        publisher = new OutboxPublisher(
+                outboxEventRepository,
+                kafkaTemplate,
+                circuitBreakerFactory,
+                new OutboxMetrics(outboxEventRepository, registry),
+                BATCH_SIZE,
+                5);
         lenient().when(kafkaTemplate.send(anyRecord())).thenReturn(CompletableFuture.completedFuture(null));
     }
 
@@ -107,6 +117,11 @@ class OutboxPublisherTest {
         assertThat(event.getStatus()).isEqualTo(OutboxStatus.SENT);
         assertThat(event.getSentAt()).isCloseTo(Instant.now(), within(10, ChronoUnit.SECONDS));
         verify(outboxEventRepository).save(event);
+        assertThat(registry.get("outbox.publish.delay")
+                        .tag("event_type", event.getEventType())
+                        .timer()
+                        .totalTime(TimeUnit.SECONDS))
+                .isBetween(3.0, 10.0);
     }
 
     @ParameterizedTest
@@ -157,12 +172,18 @@ class OutboxPublisherTest {
                 .extracting(OutboxEvent::getStatus)
                 .containsExactly(OutboxStatus.SENT, OutboxStatus.PENDING, OutboxStatus.PENDING);
         assertThat(failing.getSentAt()).isNull();
+        assertThat(registry.get("outbox.publish.failures").counter().count()).isOne();
     }
 
     @Test
     void keepsTheEventPendingWhenTheAckTakesTooLong() {
-        OutboxPublisher impatient =
-                new OutboxPublisher(outboxEventRepository, kafkaTemplate, circuitBreakerFactory, BATCH_SIZE, 0);
+        OutboxPublisher impatient = new OutboxPublisher(
+                outboxEventRepository,
+                kafkaTemplate,
+                circuitBreakerFactory,
+                new OutboxMetrics(outboxEventRepository, registry),
+                BATCH_SIZE,
+                0);
         OutboxEvent event = pendingEvent(null);
         when(outboxEventRepository.lockNextBatch(BATCH_SIZE)).thenReturn(List.of(event));
         when(kafkaTemplate.send(anyRecord())).thenReturn(new CompletableFuture<>());
@@ -198,6 +219,7 @@ class OutboxPublisherTest {
         event.setEventType("OrderCreated");
         event.setPayload("{\"orderId\":\"" + event.getAggregateId() + "\"}");
         event.setTraceparent(traceparent);
+        event.setCreatedAt(Instant.now().minusSeconds(3));
         return event;
     }
 

@@ -23,6 +23,7 @@ import com.lab.eda.payment.repositories.InboxEventRepository;
 import com.lab.eda.payment.repositories.OutboxEventRepository;
 import com.lab.eda.payment.repositories.PaymentRepository;
 import com.lab.eda.payment.services.PaymentGatewayClient.GatewayDecision;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -51,6 +52,8 @@ class PaymentServiceTest {
     private final UUID paymentId = UUID.randomUUID();
     private final ObjectMapper objectMapper = JsonMapper.builder().build();
 
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+
     @Mock
     private PaymentRepository paymentRepository;
 
@@ -68,7 +71,7 @@ class PaymentServiceTest {
     @BeforeEach
     void setUp() {
         service = new PaymentService(
-                paymentRepository, outboxEventRepository, inboxEventRepository, gatewayClient, objectMapper);
+                paymentRepository, outboxEventRepository, inboxEventRepository, gatewayClient, objectMapper, registry);
         lenient().when(paymentRepository.save(any())).thenAnswer(call -> {
             Payment payment = call.getArgument(0);
             payment.setId(paymentId);
@@ -97,6 +100,11 @@ class PaymentServiceTest {
                     .containsExactly(orderId, paymentId, AMOUNT);
             assertThat(event.occurredAt()).isCloseTo(Instant.now(), within(10, ChronoUnit.SECONDS));
             assertRecordedInInbox("StockReserved");
+            assertThat(registry.get("payment.amount")
+                            .tag("status", "APPROVED")
+                            .summary()
+                            .totalAmount())
+                    .isEqualTo(150);
         }
 
         @Test

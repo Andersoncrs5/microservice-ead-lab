@@ -83,6 +83,17 @@ class OutboxEventRepositoryIntegrationTest {
     }
 
     @Test
+    void findsTheAgeAndSizeOfTheBacklog() {
+        savedEvent(OutboxStatus.SENT, NOW.minusSeconds(90));
+        savedEvent(OutboxStatus.PENDING, NOW.minusSeconds(60));
+        savedEvent(OutboxStatus.PENDING, NOW);
+
+        assertThat(repository.countByStatus(OutboxStatus.PENDING)).isEqualTo(2);
+        assertThat(repository.findOldestCreatedAt(OutboxStatus.PENDING)).contains(NOW.minusSeconds(60));
+        assertThat(repository.findOldestCreatedAt(OutboxStatus.FAILED)).isEmpty();
+    }
+
+    @Test
     void purgesOnlySentEventsOlderThanTheLimit() {
         UUID oldSent = savedEvent(OutboxStatus.SENT, NOW, NOW.minus(Duration.ofDays(8)));
         UUID recentSent = savedEvent(OutboxStatus.SENT, NOW, NOW.minus(Duration.ofDays(1)));

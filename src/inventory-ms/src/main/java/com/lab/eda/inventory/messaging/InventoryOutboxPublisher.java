@@ -29,16 +29,19 @@ public class InventoryOutboxPublisher {
 
     private final OutboxEventRepository outboxEventRepository;
     private final KafkaTemplate<String, String> kafkaTemplate;
+    private final OutboxMetrics outboxMetrics;
     private final int batchSize;
     private final long sendTimeoutSeconds;
 
     public InventoryOutboxPublisher(
             OutboxEventRepository outboxEventRepository,
             KafkaTemplate<String, String> kafkaTemplate,
+            OutboxMetrics outboxMetrics,
             @Value("${outbox.publisher.batch-size:20}") int batchSize,
             @Value("${outbox.publisher.send-timeout-seconds:5}") long sendTimeoutSeconds) {
         this.outboxEventRepository = outboxEventRepository;
         this.kafkaTemplate = kafkaTemplate;
+        this.outboxMetrics = outboxMetrics;
         this.batchSize = batchSize;
         this.sendTimeoutSeconds = sendTimeoutSeconds;
     }
@@ -65,6 +68,7 @@ public class InventoryOutboxPublisher {
             event.setStatus(OutboxStatus.SENT);
             event.setSentAt(Instant.now());
             outboxEventRepository.save(event);
+            outboxMetrics.published(event);
 
             log.info(
                     "Published inventory event id={} type={} to topic={} key={}",
@@ -77,6 +81,7 @@ public class InventoryOutboxPublisher {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             log.warn("Interrupted while publishing inventory outbox event id={}", event.getId(), ex);
+            outboxMetrics.failed(event);
             return false;
         } catch (ExecutionException | TimeoutException ex) {
             log.warn(
@@ -84,6 +89,7 @@ public class InventoryOutboxPublisher {
                     event.getId(),
                     event.getEventType(),
                     ex.getMessage());
+            outboxMetrics.failed(event);
             return false;
         }
     }

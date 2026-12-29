@@ -29,16 +29,19 @@ public class PaymentOutboxPublisher {
 
     private final OutboxEventRepository outboxEventRepository;
     private final KafkaTemplate<String, String> kafkaTemplate;
+    private final OutboxMetrics outboxMetrics;
     private final int batchSize;
     private final long sendTimeoutSeconds;
 
     public PaymentOutboxPublisher(
             OutboxEventRepository outboxEventRepository,
             KafkaTemplate<String, String> kafkaTemplate,
+            OutboxMetrics outboxMetrics,
             @Value("${outbox.publisher.batch-size:20}") int batchSize,
             @Value("${outbox.publisher.send-timeout-seconds:5}") long sendTimeoutSeconds) {
         this.outboxEventRepository = outboxEventRepository;
         this.kafkaTemplate = kafkaTemplate;
+        this.outboxMetrics = outboxMetrics;
         this.batchSize = batchSize;
         this.sendTimeoutSeconds = sendTimeoutSeconds;
     }
@@ -65,6 +68,7 @@ public class PaymentOutboxPublisher {
             event.setStatus(OutboxStatus.SENT);
             event.setSentAt(Instant.now());
             outboxEventRepository.save(event);
+            outboxMetrics.published(event);
             log.info(
                     "Published payment event id={} type={} to topic={} key={}",
                     event.getId(),
@@ -75,6 +79,7 @@ public class PaymentOutboxPublisher {
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
             log.warn("Interrupted while publishing payment outbox event id={}", event.getId(), ex);
+            outboxMetrics.failed(event);
             return false;
         } catch (ExecutionException | TimeoutException ex) {
             log.warn(
@@ -82,6 +87,7 @@ public class PaymentOutboxPublisher {
                     event.getId(),
                     event.getEventType(),
                     ex.getMessage());
+            outboxMetrics.failed(event);
             return false;
         }
     }

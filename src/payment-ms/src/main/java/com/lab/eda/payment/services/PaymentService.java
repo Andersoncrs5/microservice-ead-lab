@@ -10,6 +10,8 @@ import com.lab.eda.payment.events.PaymentRefusedEvent;
 import com.lab.eda.payment.repositories.InboxEventRepository;
 import com.lab.eda.payment.repositories.OutboxEventRepository;
 import com.lab.eda.payment.repositories.PaymentRepository;
+import io.micrometer.core.instrument.DistributionSummary;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
@@ -34,18 +36,21 @@ public class PaymentService {
     private final InboxEventRepository inboxEventRepository;
     private final PaymentGatewayClient gatewayClient;
     private final ObjectMapper objectMapper;
+    private final MeterRegistry meterRegistry;
 
     public PaymentService(
             PaymentRepository paymentRepository,
             OutboxEventRepository outboxEventRepository,
             InboxEventRepository inboxEventRepository,
             PaymentGatewayClient gatewayClient,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            MeterRegistry meterRegistry) {
         this.paymentRepository = paymentRepository;
         this.outboxEventRepository = outboxEventRepository;
         this.inboxEventRepository = inboxEventRepository;
         this.gatewayClient = gatewayClient;
         this.objectMapper = objectMapper;
+        this.meterRegistry = meterRegistry;
     }
 
     @Transactional
@@ -66,6 +71,7 @@ public class PaymentService {
         if (decision.approved()) {
             payment.approve();
             Payment saved = paymentRepository.save(payment);
+            recordAmount(saved);
 
             saveOutboxEvent(
                     orderId,
@@ -75,6 +81,7 @@ public class PaymentService {
         } else {
             payment.refuse();
             Payment saved = paymentRepository.save(payment);
+            recordAmount(saved);
             saveOutboxEvent(
                     orderId,
                     EVENT_TYPE_PAYMENT_REFUSED,
@@ -97,6 +104,7 @@ public class PaymentService {
             gatewayClient.refund(orderId, payment.getId(), payment.getAmount());
             payment.refund();
             Payment saved = paymentRepository.save(payment);
+            recordAmount(saved);
             saveOutboxEvent(
                     orderId,
                     EVENT_TYPE_PAYMENT_REFUNDED,
@@ -105,6 +113,14 @@ public class PaymentService {
         });
 
         recordInboxEvent(eventId, eventType);
+    }
+
+    private void recordAmount(Payment payment) {
+        DistributionSummary.builder("payment.amount")
+                .description("Amount of the payments by resulting status")
+                .tag("status", payment.getStatus().name())
+                .register(meterRegistry)
+                .record(payment.getAmount().doubleValue());
     }
 
     private void saveOutboxEvent(UUID orderId, String eventType, String payload, String traceparent) {

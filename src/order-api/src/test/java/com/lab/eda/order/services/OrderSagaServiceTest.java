@@ -17,8 +17,11 @@ import com.lab.eda.order.events.OrderConfirmedEvent;
 import com.lab.eda.order.repositories.InboxEventRepository;
 import com.lab.eda.order.repositories.OrderRepository;
 import com.lab.eda.order.repositories.OutboxEventRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -43,6 +46,8 @@ class OrderSagaServiceTest {
     private final UUID customerId = UUID.randomUUID();
     private final ObjectMapper objectMapper = JsonMapper.builder().build();
 
+    private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
+
     @Mock
     private OrderRepository orderRepository;
 
@@ -56,7 +61,8 @@ class OrderSagaServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new OrderSagaService(orderRepository, outboxEventRepository, inboxEventRepository, objectMapper);
+        service = new OrderSagaService(
+                orderRepository, outboxEventRepository, inboxEventRepository, objectMapper, registry);
     }
 
     @Nested
@@ -74,6 +80,7 @@ class OrderSagaServiceTest {
                     .extracting(OrderConfirmedEvent::orderId, OrderConfirmedEvent::customerId)
                     .containsExactly(orderId, customerId);
             assertRecordedInInbox("DeliveryScheduled");
+            assertSagaMeasured("CONFIRMED", "DeliveryScheduled");
         }
 
         @ParameterizedTest
@@ -133,6 +140,7 @@ class OrderSagaServiceTest {
                             OrderCancelledEvent::orderId, OrderCancelledEvent::customerId, OrderCancelledEvent::reason)
                     .containsExactly(orderId, customerId, "Out of stock");
             assertRecordedInInbox("StockRejected");
+            assertSagaMeasured("CANCELLED", "StockRejected");
         }
 
         @Test
@@ -174,6 +182,7 @@ class OrderSagaServiceTest {
         order.setId(orderId);
         order.setCustomerId(customerId);
         order.setStatus(status);
+        order.setCreatedAt(Instant.now().minusSeconds(12));
         when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
         return order;
     }
@@ -198,6 +207,14 @@ class OrderSagaServiceTest {
         assertThat(inbox.getValue())
                 .extracting(InboxEvent::getEventId, InboxEvent::getEventType)
                 .containsExactly(eventId, eventType);
+    }
+
+    private void assertSagaMeasured(String outcome, String cause) {
+        assertThat(registry.get("order.saga.duration")
+                        .tags("outcome", outcome, "cause", cause)
+                        .timer()
+                        .totalTime(TimeUnit.SECONDS))
+                .isBetween(12.0, 20.0);
     }
 
     private void assertNothingHappened() {

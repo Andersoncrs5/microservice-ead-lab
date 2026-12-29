@@ -5,6 +5,8 @@ import com.lab.eda.notification.entities.Notification;
 import com.lab.eda.notification.entities.enums.NotificationStatus;
 import com.lab.eda.notification.repositories.InboxEventRepository;
 import com.lab.eda.notification.repositories.NotificationRepository;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -21,16 +23,19 @@ public class NotificationService {
     private final NotificationRepository notificationRepository;
     private final InboxEventRepository inboxEventRepository;
     private final EmailSenderClient emailSenderClient;
+    private final MeterRegistry meterRegistry;
     private final String defaultRecipient;
 
     public NotificationService(
             NotificationRepository notificationRepository,
             InboxEventRepository inboxEventRepository,
             EmailSenderClient emailSenderClient,
+            MeterRegistry meterRegistry,
             @Value("${notification.mail.default-recipient:customer@eda-lab.local}") String defaultRecipient) {
         this.notificationRepository = notificationRepository;
         this.inboxEventRepository = inboxEventRepository;
         this.emailSenderClient = emailSenderClient;
+        this.meterRegistry = meterRegistry;
         this.defaultRecipient = defaultRecipient;
     }
 
@@ -63,6 +68,12 @@ public class NotificationService {
         }
 
         notificationRepository.save(notification);
+        Counter.builder("notifications")
+                .description("Notifications by event and delivery status")
+                .tag("event_type", eventType)
+                .tag("status", notification.getStatus().name())
+                .register(meterRegistry)
+                .increment();
         recordInboxEvent(eventId, eventType);
     }
 

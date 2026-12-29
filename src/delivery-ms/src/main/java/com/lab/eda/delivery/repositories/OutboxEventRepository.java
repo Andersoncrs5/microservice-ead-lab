@@ -4,6 +4,7 @@ import com.lab.eda.delivery.entities.OutboxEvent;
 import com.lab.eda.delivery.entities.enums.OutboxStatus;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -24,4 +25,9 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> 
     @Modifying
     @Query("DELETE FROM OutboxEvent o WHERE o.status = :status AND o.sentAt < :before")
     int deleteByStatusAndSentAtBefore(@Param("status") OutboxStatus status, @Param("before") Instant before);
+
+    long countByStatus(OutboxStatus status);
+
+    @Query("SELECT MIN(o.createdAt) FROM OutboxEvent o WHERE o.status = :status")
+    Optional<Instant> findOldestCreatedAt(@Param("status") OutboxStatus status);
 }

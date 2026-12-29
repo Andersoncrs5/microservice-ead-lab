@@ -11,4 +11,6 @@ public interface DeadLetterRepository extends JpaRepository<DeadLetter, UUID> {
     Page<DeadLetter> findByStatus(DeadLetterStatus status, Pageable pageable);
 
     Page<DeadLetter> findByTopicAndStatus(String topic, DeadLetterStatus status, Pageable pageable);
+
+    long countByStatus(DeadLetterStatus status);
 }

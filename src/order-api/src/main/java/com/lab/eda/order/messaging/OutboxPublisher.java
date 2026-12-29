@@ -33,6 +33,7 @@ public class OutboxPublisher {
     private final OutboxEventRepository outboxEventRepository;
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final CircuitBreaker circuitBreaker;
+    private final OutboxMetrics outboxMetrics;
     private final int batchSize;
     private final long sendTimeoutSeconds;
 
@@ -40,11 +41,13 @@ public class OutboxPublisher {
             OutboxEventRepository outboxEventRepository,
             KafkaTemplate<String, String> kafkaTemplate,
             CircuitBreakerFactory<?, ?> circuitBreakerFactory,
+            OutboxMetrics outboxMetrics,
             @Value("${outbox.publisher.batch-size:20}") int batchSize,
             @Value("${outbox.publisher.send-timeout-seconds:5}") long sendTimeoutSeconds) {
         this.outboxEventRepository = outboxEventRepository;
         this.kafkaTemplate = kafkaTemplate;
         this.circuitBreaker = circuitBreakerFactory.create(CIRCUIT_BREAKER_NAME);
+        this.outboxMetrics = outboxMetrics;
         this.batchSize = batchSize;
         this.sendTimeoutSeconds = sendTimeoutSeconds;
     }
@@ -76,6 +79,7 @@ public class OutboxPublisher {
                     return true;
                 },
                 throwable -> {
+                    outboxMetrics.failed(event);
                     log.warn(
                             "Failed to publish outbox event id={} type={} aggregateId={}: {}",
                             event.getId(),
@@ -122,5 +126,6 @@ public class OutboxPublisher {
         event.setStatus(OutboxStatus.SENT);
         event.setSentAt(Instant.now());
         outboxEventRepository.save(event);
+        outboxMetrics.published(event);
     }
 }

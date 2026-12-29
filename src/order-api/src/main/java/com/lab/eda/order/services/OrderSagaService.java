@@ -10,6 +10,9 @@ import com.lab.eda.order.events.OrderConfirmedEvent;
 import com.lab.eda.order.repositories.InboxEventRepository;
 import com.lab.eda.order.repositories.OrderRepository;
 import com.lab.eda.order.repositories.OutboxEventRepository;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -31,16 +34,19 @@ public class OrderSagaService {
     private final OutboxEventRepository outboxEventRepository;
     private final InboxEventRepository inboxEventRepository;
     private final ObjectMapper objectMapper;
+    private final MeterRegistry meterRegistry;
 
     public OrderSagaService(
             OrderRepository orderRepository,
             OutboxEventRepository outboxEventRepository,
             InboxEventRepository inboxEventRepository,
-            ObjectMapper objectMapper) {
+            ObjectMapper objectMapper,
+            MeterRegistry meterRegistry) {
         this.orderRepository = orderRepository;
         this.outboxEventRepository = outboxEventRepository;
         this.inboxEventRepository = inboxEventRepository;
         this.objectMapper = objectMapper;
+        this.meterRegistry = meterRegistry;
     }
 
     @Transactional
@@ -66,6 +72,7 @@ public class OrderSagaService {
                     EVENT_TYPE_ORDER_CONFIRMED,
                     serialize(new OrderConfirmedEvent(order.getId(), order.getCustomerId(), Instant.now())),
                     traceparent);
+            recordSagaEnd(order, eventType);
             log.info("Order confirmed orderId={}", orderId);
         }
 
@@ -95,10 +102,21 @@ public class OrderSagaService {
                     EVENT_TYPE_ORDER_CANCELLED,
                     serialize(new OrderCancelledEvent(order.getId(), order.getCustomerId(), reason, Instant.now())),
                     traceparent);
+            recordSagaEnd(order, eventType);
             log.info("Order cancelled orderId={} reason={}", orderId, reason);
         }
 
         recordInboxEvent(eventId, eventType);
+    }
+
+    /** From the order's creation to its final status, by outcome and by the event that decided it. */
+    private void recordSagaEnd(Order order, String cause) {
+        Timer.builder("order.saga.duration")
+                .description("Time from the creation of an order to its final status")
+                .tag("outcome", order.getStatus().name())
+                .tag("cause", cause)
+                .register(meterRegistry)
+                .record(Duration.between(order.getCreatedAt(), Instant.now()));
     }
 
     private void saveOutboxEvent(UUID orderId, String eventType, String payload, String traceparent) {
