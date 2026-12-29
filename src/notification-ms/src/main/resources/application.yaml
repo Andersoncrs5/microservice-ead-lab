@@ -18,6 +18,11 @@ spring:
 
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
+    consumer:
+      group-id: notification-ms-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     # Observations put the traceparent header on records and continue the trace on the consumer.
     template:
       observation-enabled: true
@@ -70,3 +75,8 @@ management:
       export:
         otlp:
           endpoint: ${OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+
+notification:
+  mail:
+    from: no-reply@eda-lab.local
+    default-recipient: customer@eda-lab.local
