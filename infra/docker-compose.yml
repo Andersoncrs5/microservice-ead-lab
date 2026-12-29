@@ -1,7 +1,11 @@
 # Microservice EDA lab: everything in one file (ADR-0001).
 #   docker compose -f infra/docker-compose.yml up -d --build
 # UIs: Grafana :3000 | Jaeger :16686 | Kafka UI :8090 | VictoriaMetrics :8428 | vmalert :8880
-#      Alertmanager :9093 | Mailpit :8025 | Alloy :12345
+#      Alertmanager :9093 | Mailpit :8025 | Alloy :12345 | Pyroscope :4040
+# Load test (ADR-0017):
+#   docker compose -f infra/docker-compose.yml --profile load run --rm k6
+# Failures on demand (ADR-0016), then infra/chaos/chaos.sh:
+#   docker compose -f infra/docker-compose.yml --env-file infra/chaos.env up -d --build
 name: microservice-eda-lab
 
 x-app: &app
@@ -14,10 +18,25 @@ x-app: &app
       condition: service_completed_successfully
     alloy:
       condition: service_started
+    # Only exist in the chaos profile.
+    toxiproxy:
+      condition: service_started
+      required: false
+    wiremock:
+      condition: service_healthy
+      required: false
   environment: &app-env
-    DB_URL: jdbc:postgresql://postgres:5432/lab
-    KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    DB_URL: jdbc:postgresql://${DB_HOST:-postgres}:5432/lab
+    KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP:-kafka:9092}
     OTLP_TRACES_ENDPOINT: http://alloy:4318/v1/traces
+    OUTBOX_PUBLISHER_BATCH_SIZE: ${OUTBOX_BATCH_SIZE:-20}
+    # Replaces the value of the image to add the profiler (ADR-0019). Empty PROFILER_AGENT turns it off.
+    JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError --enable-native-access=ALL-UNNAMED ${PROFILER_AGENT--javaagent:/opt/pyroscope.jar}"
+    PYROSCOPE_SERVER_ADDRESS: http://pyroscope:4040
+    PYROSCOPE_FORMAT: jfr
+    PYROSCOPE_PROFILER_EVENT: itimer
+    PYROSCOPE_PROFILER_ALLOC: 512k
+    PYROSCOPE_PROFILER_LOCK: 10ms
 
 services:
 
@@ -31,6 +50,7 @@ services:
     ports: ["8081:8081"]
     environment:
       <<: *app-env
+      PYROSCOPE_APPLICATION_NAME: order-api
       DB_USER: order_api
       DB_PASSWORD: ${ORDER_API_DB_PASSWORD:-order_api}
 
@@ -42,6 +62,8 @@ services:
     ports: ["8082:8082"]
     environment:
       <<: *app-env
+      PYROSCOPE_APPLICATION_NAME: payment-ms
+      PAYMENT_GATEWAY_URL: ${PAYMENT_GATEWAY_URL:-}
       DB_USER: payment_ms
       DB_PASSWORD: ${PAYMENT_MS_DB_PASSWORD:-payment_ms}
 
@@ -53,6 +75,7 @@ services:
     ports: ["8083:8083"]
     environment:
       <<: *app-env
+      PYROSCOPE_APPLICATION_NAME: inventory-ms
       DB_USER: inventory_ms
       DB_PASSWORD: ${INVENTORY_MS_DB_PASSWORD:-inventory_ms}
 
@@ -64,6 +87,8 @@ services:
     ports: ["8084:8084"]
     environment:
       <<: *app-env
+      PYROSCOPE_APPLICATION_NAME: delivery-ms
+      CARRIER_URL: ${CARRIER_URL:-}
       DB_USER: delivery_ms
       DB_PASSWORD: ${DELIVERY_MS_DB_PASSWORD:-delivery_ms}
 
@@ -75,9 +100,10 @@ services:
     ports: ["8085:8085"]
     environment:
       <<: *app-env
+      PYROSCOPE_APPLICATION_NAME: notification-ms
       DB_USER: notification_ms
       DB_PASSWORD: ${NOTIFICATION_MS_DB_PASSWORD:-notification_ms}
-      MAIL_HOST: mailpit
+      MAIL_HOST: ${SMTP_HOST:-mailpit}
       MAIL_PORT: 1025
 
   # ============================ data ============================
@@ -115,9 +141,10 @@ services:
       CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk   # any base64 UUID; fixed so the volume survives restarts
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:9094
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      # CHAOS is reached through Toxiproxy, so it must advertise the proxy and not the broker (ADR-0016).
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094,CHAOS://:9095
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:9094,CHAOS://toxiproxy:9095
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT,CHAOS:PLAINTEXT
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
@@ -198,6 +225,7 @@ services:
     container_name: alloy-eda_lab
     image: grafana/alloy:v1.23.0
     restart: unless-stopped
+    privileged: true   # the embedded cAdvisor reads the cgroups of every container (ADR-0018)
     command:
       - run
       - --server.http.listen-addr=0.0.0.0:12345
@@ -209,7 +237,10 @@ services:
       - "4318:4318"     # OTLP HTTP
     volumes:
       - ./alloy/config.alloy:/etc/alloy/config.alloy:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /var/run:/var/run:ro   # docker.sock
+      - /:/rootfs:ro
+      - /sys:/sys:ro
+      - /var/lib/docker:/var/lib/docker:ro
     depends_on: [victoriametrics, loki, jaeger]
 
   victoriametrics:
@@ -267,6 +298,16 @@ services:
     restart: unless-stopped
     ports: ["16686:16686"]   # UI; OTLP 4317/4318 only on the internal network (Alloy sends here)
 
+  pyroscope:
+    container_name: pyroscope-eda_lab
+    image: grafana/pyroscope:2.5.1
+    restart: unless-stopped
+    ports: ["4040:4040"]
+    environment:
+      PYROSCOPE_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - pyroscope-data:/data
+
   grafana:
     container_name: grafana-eda_lab
     image: grafana/grafana:13.4.0
@@ -283,11 +324,81 @@ services:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
-    depends_on: [victoriametrics, loki, jaeger, alertmanager]
+    depends_on: [victoriametrics, loki, jaeger, alertmanager, pyroscope]
+
+  # ============================ load test (profile "load", ADR-0017) ============================
+
+  seed:
+    container_name: seed-eda_lab
+    image: postgres:18.6-alpine
+    profiles: ["load"]
+    depends_on:
+      inventory-ms:
+        condition: service_healthy   # it creates the products table
+    environment:
+      PGHOST: postgres
+      PGDATABASE: lab
+      PGUSER: inventory_ms
+      PGPASSWORD: ${INVENTORY_MS_DB_PASSWORD:-inventory_ms}
+    volumes:
+      - ./k6/seed.sql:/seed.sql:ro
+    entrypoint: ["psql", "-v", "ON_ERROR_STOP=1", "-f", "/seed.sql"]
+    restart: "no"
+
+  k6:
+    container_name: k6-eda_lab
+    image: grafana/k6:2.4.0
+    profiles: ["load"]
+    depends_on:
+      order-api:
+        condition: service_healthy
+      seed:
+        condition: service_completed_successfully
+    environment:
+      BASE_URL: http://order-api:8081
+      BASE_RATE: ${BASE_RATE:-2}
+      BURST_RATE: ${BURST_RATE:-15}
+      K6_NO_USAGE_REPORT: "true"
+      K6_PROMETHEUS_RW_SERVER_URL: http://victoriametrics:8428/api/v1/write
+      K6_PROMETHEUS_RW_TREND_STATS: p(50),p(95),p(99),max
+    volumes:
+      - ./k6/orders.js:/orders.js:ro
+    command: ["run", "-o", "experimental-prometheus-rw", "/orders.js"]
+    restart: "no"
+
+  # ============================ failures on demand (profile "chaos", ADR-0016) ============================
+
+  toxiproxy:
+    container_name: toxiproxy-eda_lab
+    image: ghcr.io/shopify/toxiproxy:2.13.0
+    profiles: ["chaos"]
+    restart: unless-stopped
+    command: ["-host=0.0.0.0", "-config=/etc/toxiproxy.json"]
+    ports: ["8474:8474"]   # API used by infra/chaos/chaos.sh
+    volumes:
+      - ./toxiproxy/toxiproxy.json:/etc/toxiproxy.json:ro
+    depends_on: [postgres, kafka, mailpit]
+
+  wiremock:
+    container_name: wiremock-eda_lab
+    image: wiremock/wiremock:3.13.3
+    profiles: ["chaos"]
+    restart: unless-stopped
+    # WireMock resets the upgrade to HTTP/2 that the JDK client asks for.
+    command: ["--disable-http2-plain", "--disable-banner"]
+    ports: ["8089:8080"]
+    volumes:
+      - ./wiremock/mappings:/home/wiremock/mappings:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/__admin/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
 
 volumes:
   postgres-data:
   kafka-data:
   vm-data:
   loki-data:
+  pyroscope-data:
   grafana-data:
