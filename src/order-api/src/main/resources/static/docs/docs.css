@@ -1,0 +1,412 @@
+/* ---------- themes: every color on the page comes from these variables ---------- */
+:root {
+  color-scheme: light;
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --raised: #e9edf3;
+  --line: #cdd5e0;
+  --text: #18212f;
+  --muted: #536176;
+  --accent: #1f5fbf;
+  --on-accent: #ffffff;
+  --code: #161d28;
+  --get: #1f5fbf;
+  --post: #17713f;
+  --put: #8f5200;
+  --patch: #6f42b8;
+  --delete: #b62a34;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #12161d;
+  --surface: #1a2029;
+  --raised: #252d39;
+  --line: #364150;
+  --text: #e4e9f0;
+  --muted: #9dabbd;
+  --accent: #7fb0ff;
+  --on-accent: #0c1524;
+  --code: #0c1016;
+  --get: #7fb0ff;
+  --post: #6fcf97;
+  --put: #f0b35a;
+  --patch: #c3a1ff;
+  --delete: #ff8b90;
+}
+
+[data-theme='dracula'] {
+  color-scheme: dark;
+  --bg: #21222c;
+  --surface: #282a36;
+  --raised: #373a4d;
+  --line: #4d5270;
+  --text: #f8f8f2;
+  --muted: #b4bad6;
+  --accent: #bd93f9;
+  --on-accent: #21222c;
+  --code: #191a21;
+  --get: #8be9fd;
+  --post: #50fa7b;
+  --put: #ffb86c;
+  --patch: #ff92d0;
+  --delete: #ff8080;
+}
+
+[data-theme='nord'] {
+  color-scheme: dark;
+  --bg: #2e3440;
+  --surface: #353c4a;
+  --raised: #434c5e;
+  --line: #596479;
+  --text: #eceff4;
+  --muted: #c2cad8;
+  --accent: #88c0d0;
+  --on-accent: #242933;
+  --code: #1c2028;
+  --get: #8fc7d8;
+  --post: #b1cc9c;
+  --put: #ebcb8b;
+  --patch: #d3b3cd;
+  --delete: #f7bcc1;
+}
+
+[data-theme='solarized'] {
+  color-scheme: light;
+  --bg: #eee8d5;
+  --surface: #fdf6e3;
+  --raised: #e6dfc8;
+  --line: #cbc3a7;
+  --text: #073642;
+  --muted: #4d626a;
+  --accent: #1a669c;
+  --on-accent: #fdf6e3;
+  --code: #001f27;
+  --get: #1a669c;
+  --post: #596600;
+  --put: #8a5a00;
+  --patch: #5558a8;
+  --delete: #b32421;
+}
+
+[data-theme='contrast'] {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #000000;
+  --raised: #1f1f1f;
+  --line: #ffffff;
+  --text: #ffffff;
+  --muted: #e6e6e6;
+  --accent: #ffe600;
+  --on-accent: #000000;
+  --code: #000000;
+  --get: #6cd4ff;
+  --post: #6dff9c;
+  --put: #ffc24d;
+  --patch: #e3b8ff;
+  --delete: #ff9c9c;
+}
+
+/* ---------- page ---------- */
+:root {
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  --mono: ui-monospace, 'JetBrains Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+  scroll-padding-top: 80px;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.5 var(--sans);
+}
+
+body > main { max-width: 1200px; margin: 0 auto; padding: 24px 20px 80px; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- controls ---------- */
+.btn, .swagger-ui .btn {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: none;
+  font: 600 13px/1.4 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: none;
+}
+
+.btn:hover, .swagger-ui .btn:hover { background: var(--raised); box-shadow: none; }
+
+.btn.primary, .swagger-ui .btn.primary, .swagger-ui .btn.execute {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.btn.primary:hover, .swagger-ui .btn.primary:hover, .swagger-ui .btn.execute:hover {
+  background: color-mix(in oklab, var(--accent) 86%, var(--text));
+}
+
+/* ---------- top bar ---------- */
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 20px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+.brand strong { font-size: 17px; }
+.version { color: var(--muted); font: 13px var(--mono); }
+
+.health { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+.health::before { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+.health[data-status='UP']::before { background: var(--post); }
+.health[data-status]:not([data-status='UP'])::before { background: var(--delete); }
+
+.search { position: relative; flex: 1 1 260px; }
+.search input {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 36px 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px var(--sans);
+}
+.search input::placeholder { color: var(--muted); opacity: 1; }
+.search kbd {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--muted);
+  font: 12px/18px var(--mono);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+.search input:focus + kbd { display: none; }
+
+.tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.split { display: flex; gap: 1px; }
+.split .btn:first-child { border-radius: 6px 0 0 6px; }
+.split .btn:last-child { border-radius: 0 6px 6px 0; padding: 6px 10px; }
+
+/* ---------- UUID panel ---------- */
+.panel {
+  position: fixed;
+  top: 68px;
+  right: 16px;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(400px, calc(100vw - 32px));
+  max-height: calc(100vh - 88px);
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.25);
+}
+
+.panel-head { display: flex; align-items: center; justify-content: space-between; }
+.panel h2 { margin: 0; font-size: 16px; }
+.fields { display: grid; grid-template-columns: 1fr 110px; gap: 12px; }
+.fields label { display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
+.fields .btn { width: 100%; }
+.check { display: flex; align-items: center; gap: 8px; }
+.check input { accent-color: var(--accent); }
+.row { display: flex; gap: 8px; }
+
+.uuid-list { min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.uuid-list button {
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--text);
+  font: 13px var(--mono);
+  text-align: left;
+  cursor: copy;
+}
+.uuid-list button:hover { background: var(--raised); }
+.uuid-list button:focus-visible { outline-offset: -2px; }
+
+/* ---------- messages ---------- */
+.notice {
+  margin-bottom: 20px;
+  padding: 24px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  text-align: center;
+}
+.notice h2 { margin: 0 0 4px; font-size: 18px; }
+.notice p { margin: 0; color: var(--muted); }
+.empty #swagger-ui .wrapper:not(.information-container) { display: none; }
+
+.toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  z-index: 30;
+  max-width: calc(100vw - 32px);
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  opacity: 0;
+  transform: translate(-50%, 12px);
+  transition: opacity 0.15s, transform 0.15s;
+  pointer-events: none;
+}
+.toast.on { opacity: 1; transform: translate(-50%, 0); }
+
+/* ---------- UUID helpers inside Swagger UI ---------- */
+.uuid-field { display: flex; align-items: center; gap: 8px; max-width: 440px; }
+.uuid-field input[type='text'] { flex: 1; min-width: 0; margin: 0; }
+.uuid-body { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.uuid-body .btn:not(.primary) { font-family: var(--mono); font-weight: 400; }
+
+/* ---------- Swagger UI ---------- */
+.swagger-ui { color: var(--text); font-family: var(--sans); }
+.swagger-ui :is(.wrapper, .wrapper .block) { max-width: none; padding: 0; }
+.swagger-ui .info { margin: 8px 0 24px; }
+.swagger-ui .scheme-container { margin: 0 0 24px; padding: 0; background: none; box-shadow: none; }
+
+.swagger-ui :is(h1, h2, h3, h4, h5, p, label, table, td, th, li, summary),
+.swagger-ui .info :is(.title, .base-url, li, p, table),
+.swagger-ui :is(.opblock-tag, .tab li, .parameter__name, .response-col_status, .response-col_links, .servers-title),
+.swagger-ui table thead tr :is(td, th),
+.swagger-ui .opblock .opblock-section-header :is(h4, > label),
+.swagger-ui .opblock .opblock-summary-description,
+.swagger-ui .opblock :is(.opblock-summary-path, .opblock-summary-path__deprecated, .opblock-summary-operation-id),
+.swagger-ui :is(.opblock-description-wrapper, .opblock-external-docs-wrapper, .opblock-title_normal) :is(p, h4),
+.swagger-ui :is(.model, .model-title, .model-toggle, .prop-format, .parameter__type, .responses-inner h4, .responses-inner h5) {
+  color: var(--text);
+  font-family: var(--sans);
+}
+
+.swagger-ui :is(.opblock-tag small, .parameter__in, .parameter__extension, .parameter__deprecated, .prop-format, .response-control-media-type__title, .response-control-media-type__accept-message),
+.swagger-ui .info .base-url,
+.swagger-ui .opblock .opblock-summary-description { color: var(--muted); }
+
+.swagger-ui :is(a, .link, .prop-type) { color: var(--accent); }
+.swagger-ui :is(.opblock-tag a, .opblock-summary-path a, .opblock-summary-path__deprecated a) { color: var(--text); }
+.swagger-ui :is(.parameter__name.required span, .model .star, .btn.cancel) { color: var(--delete); }
+.swagger-ui .parameter__name.required::after { color: var(--delete); }
+.swagger-ui .btn.cancel { border-color: var(--delete); }
+.swagger-ui :is(.parameter__name, .parameter__type, .opblock-summary-path, .opblock-summary-path__deprecated) { font-family: var(--mono) !important; }
+.swagger-ui :is(svg, .arrow, .expand-operation svg, .authorization__btn svg) { fill: var(--text); color: var(--text); }
+.swagger-ui .info a { color: var(--accent); }
+.swagger-ui .info .title small { background: var(--raised); }
+.swagger-ui .info .title small pre { color: var(--text); }
+.swagger-ui .info .title small.version-stamp { background: var(--accent); }
+.swagger-ui .info .title small.version-stamp pre { color: var(--on-accent); }
+
+.swagger-ui :is(input[type='text'], input[type='password'], input[type='search'], input[type='email'], input[type='file'], textarea, select) {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background-color: var(--bg);
+  color: var(--text);
+  box-shadow: none;
+}
+.swagger-ui :is(input[type='text'], textarea) { font-family: var(--mono); font-size: 13px; }
+.swagger-ui :is(input, textarea)::placeholder { color: var(--muted); opacity: 1; }
+.swagger-ui :is(input, textarea, select).invalid { border-color: var(--delete); background-color: var(--bg); }
+/* Swagger's own arrow is a black image that disappears on dark themes. */
+.swagger-ui select { padding: 6px 10px; font: 600 13px var(--sans); background-image: none; appearance: auto; }
+
+.swagger-ui .opblock-tag { border-bottom: 1px solid var(--line); font-size: 20px; }
+.swagger-ui .opblock-tag:hover { background: var(--raised); }
+
+.swagger-ui .opblock { --method: var(--muted); }
+.swagger-ui .opblock.opblock-get { --method: var(--get); }
+.swagger-ui .opblock.opblock-post { --method: var(--post); }
+.swagger-ui .opblock.opblock-put { --method: var(--put); }
+.swagger-ui .opblock.opblock-patch { --method: var(--patch); }
+.swagger-ui .opblock.opblock-delete { --method: var(--delete); }
+
+.swagger-ui .opblock,
+.swagger-ui .opblock:is(.opblock-get, .opblock-post, .opblock-put, .opblock-patch, .opblock-delete, .opblock-deprecated) {
+  margin: 0 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: none;
+  overflow: hidden;
+}
+.swagger-ui .opblock .opblock-summary,
+.swagger-ui .opblock.is-open .opblock-summary { padding: 8px; border-color: var(--line); }
+.swagger-ui .opblock .opblock-summary:hover { background: color-mix(in oklab, var(--method) 8%, var(--surface)); }
+.swagger-ui .opblock .opblock-summary-method,
+.swagger-ui .opblock:is(.opblock-get, .opblock-post, .opblock-put, .opblock-patch, .opblock-delete, .opblock-deprecated) .opblock-summary-method {
+  border-radius: 5px;
+  background: color-mix(in oklab, var(--method) 14%, var(--surface));
+  color: var(--method);
+  font: 700 13px var(--mono);
+  text-shadow: none;
+}
+.swagger-ui .opblock .opblock-section-header { background: var(--raised); box-shadow: none; }
+.swagger-ui .opblock .tab-header .tab-item.active h4 span::after { background: var(--method) !important; }
+.swagger-ui table thead tr :is(td, th) { border-color: var(--line); }
+.swagger-ui .execute-wrapper .btn { min-height: 42px; }
+
+.swagger-ui :is(.highlight-code, .microlight, .curl-command pre, .body-param__example, .example, .responses-inner pre) { background: var(--code) !important; }
+.swagger-ui :is(.highlight-code, .curl-command) pre { border: 1px solid var(--line); border-radius: 6px; color: #e4e9f0; font-family: var(--mono); }
+
+.swagger-ui .highlight-code .download-contents { background: var(--accent); color: var(--on-accent); }
+
+/* The snippet tabs carry inline colors, so only !important reaches them. */
+.swagger-ui .curl-command .btn { background: var(--surface) !important; }
+.swagger-ui .curl-command .btn.active { background: var(--accent) !important; }
+.swagger-ui .curl-command .btn.active h4 { color: var(--on-accent) !important; }
+
+.swagger-ui section.models { border-color: var(--line); }
+.swagger-ui section.models.is-open h4 { border-color: var(--line); }
+.swagger-ui :is(section.models h4, section.models h4 span, .json-schema-2020-12__title, .json-schema-2020-12-keyword__name) { color: var(--text); }
+.swagger-ui section.models .model-container,
+.swagger-ui :is(.json-schema-2020-12, .model-box) { background: var(--raised); }
+
+.swagger-ui .dialog-ux .modal-ux { border-color: var(--line); background: var(--surface); }
+.swagger-ui .dialog-ux .modal-ux-header { border-color: var(--line); }
+
+@media (max-width: 720px) {
+  .bar { position: static; }
+  .search { order: 3; flex-basis: 100%; }
+  .panel { top: 12px; }
+  .swagger-ui .opblock .opblock-summary-description { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
