@@ -11,5 +11,7 @@
     <rule ref="rulesets/java/quickstart.xml">
         <!-- Spring Boot's main class needs a public constructor and a non-final class. -->
         <exclude name="UseUtilityClass"/>
+        <!-- SLF4J's {} placeholders already skip the formatting when the level is off. -->
+        <exclude name="GuardLogStatement"/>
     </rule>
 </ruleset>

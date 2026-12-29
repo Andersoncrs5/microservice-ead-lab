@@ -12,4 +12,13 @@
     <Match>
         <Bug pattern="CT_CONSTRUCTOR_THROW"/>
     </Match>
+    <!-- BaseEntity.equals compares Hibernate.getClass, which sees through proxies; SpotBugs only knows getClass. -->
+    <Match>
+        <Class name="~.*\.shared\.entities\.BaseEntity"/>
+        <Bug pattern="BC_EQUALS_METHOD_SHOULD_WORK_FOR_ALL_OBJECTS"/>
+    </Match>
+    <!-- Logs are written as JSON, which escapes line breaks, so a value cannot forge a log line. -->
+    <Match>
+        <Bug pattern="CRLF_INJECTION_LOGS"/>
+    </Match>
 </FindBugsFilter>
