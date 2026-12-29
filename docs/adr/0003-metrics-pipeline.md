@@ -16,3 +16,6 @@ metrics registry. The Kafka and Postgres exporters can only be scraped. Victoria
 ## Consequences
 - One path for every metric, and a target that is down shows as `up == 0`.
 - Grafana talks to VictoriaMetrics through the Prometheus datasource type (PromQL/MetricsQL).
+
+Later decisions added business metrics ([ADR 15](0015-business-metrics.md)), containers
+([ADR 18](0018-container-metrics.md)) and metrics made from spans ([ADR 20](0020-traces-across-the-outbox.md)).
