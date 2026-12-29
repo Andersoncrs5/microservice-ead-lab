@@ -2,6 +2,7 @@
 //   metrics: scrape apps + exporters  -> VictoriaMetrics (ADR-0003)
 //   logs:    Docker container stdout  -> Loki            (ADR-0004)
 //   traces:  OTLP from the apps       -> Jaeger          (ADR-0005)
+//            and, as rate/errors/duration -> VictoriaMetrics (ADR-0020)
 
 // ===================== METRICS =====================
 
@@ -15,12 +16,12 @@ prometheus.scrape "spring_apps" {
   job_name        = "spring-apps"
   metrics_path    = "/actuator/prometheus"
   scrape_interval = "15s"
-  targets = [
-    {"__address__" = "order-api:8081",        "service" = "order-api"},
-    {"__address__" = "payment-ms:8082",       "service" = "payment-ms"},
-    {"__address__" = "inventory-ms:8083",     "service" = "inventory-ms"},
-    {"__address__" = "delivery-ms:8084",      "service" = "delivery-ms"},
-    {"__address__" = "notification-ms:8085",  "service" = "notification-ms"},
+  targets         = [
+    {"__address__" = "order-api:8081", "service" = "order-api"},
+    {"__address__" = "payment-ms:8082", "service" = "payment-ms"},
+    {"__address__" = "inventory-ms:8083", "service" = "inventory-ms"},
+    {"__address__" = "delivery-ms:8084", "service" = "delivery-ms"},
+    {"__address__" = "notification-ms:8085", "service" = "notification-ms"},
   ]
   forward_to = [prometheus.remote_write.victoriametrics.receiver]
 }
@@ -42,12 +43,58 @@ prometheus.scrape "postgres_exporter" {
 prometheus.scrape "observability" {
   job_name        = "observability"
   scrape_interval = "30s"
-  targets = [
-    {"__address__" = "localhost:12345",       "service" = "alloy"},
-    {"__address__" = "victoriametrics:8428",  "service" = "victoriametrics"},
-    {"__address__" = "vmalert:8880",          "service" = "vmalert"},
-    {"__address__" = "loki:3100",             "service" = "loki"},
+  targets         = [
+    {"__address__" = "localhost:12345", "service" = "alloy"},
+    {"__address__" = "victoriametrics:8428", "service" = "victoriametrics"},
+    {"__address__" = "vmalert:8880", "service" = "vmalert"},
+    {"__address__" = "loki:3100", "service" = "loki"},
+    {"__address__" = "alertmanager:9093", "service" = "alertmanager"},
+    {"__address__" = "grafana:3000", "service" = "grafana"},
+    {"__address__" = "pyroscope:4040", "service" = "pyroscope"},
   ]
+  forward_to = [prometheus.remote_write.victoriametrics.receiver]
+}
+
+// CPU, memory, network and OOM kills of every container (ADR-0018).
+prometheus.exporter.cadvisor "containers" {
+  docker_only                  = true
+  store_container_labels       = false
+  allowlisted_container_labels = ["com.docker.compose.project", "com.docker.compose.service"]
+}
+
+prometheus.scrape "cadvisor" {
+  scrape_interval = "15s"
+  targets         = prometheus.exporter.cadvisor.containers.targets
+  forward_to      = [prometheus.relabel.cadvisor.receiver]
+}
+
+prometheus.relabel "cadvisor" {
+  // Containers of other projects on this machine are not ours to watch.
+  rule {
+    source_labels = ["container_label_com_docker_compose_project"]
+    regex         = "microservice-eda-lab"
+    action        = "keep"
+  }
+
+  rule {
+    source_labels = ["container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+
+  rule {
+    target_label = "job"
+    replacement  = "cadvisor"
+  }
+  // Would be the id of the Alloy container, which changes too.
+  rule {
+    target_label = "instance"
+    replacement  = "docker"
+  }
+  // The id changes when a container is recreated and would start new series; the name does not.
+  rule {
+    regex  = "id|container_label_.*"
+    action = "labeldrop"
+  }
   forward_to = [prometheus.remote_write.victoriametrics.receiver]
 }
 
@@ -66,10 +113,12 @@ discovery.relabel "containers" {
     source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
     target_label  = "service"
   }
+
   rule {
     source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
     target_label  = "compose_project"
   }
+
   rule {
     source_labels = ["__meta_docker_container_log_stream"]
     target_label  = "stream"
@@ -96,9 +145,11 @@ loki.process "spring_json" {
         span_id  = "spanId",
       }
     }
+
     stage.labels {
-      values = { level = "" }
+      values = {level = ""}
     }
+
     stage.structured_metadata {
       values = {
         trace_id = "",
@@ -122,9 +173,11 @@ otelcol.receiver.otlp "apps" {
   grpc {
     endpoint = "0.0.0.0:4317"
   }
+
   http {
     endpoint = "0.0.0.0:4318"
   }
+
   output {
     traces = [otelcol.processor.batch.default.input]
   }
@@ -132,13 +185,58 @@ otelcol.receiver.otlp "apps" {
 
 otelcol.processor.batch "default" {
   output {
-    traces = [otelcol.exporter.otlp.jaeger.input]
+    traces = [
+      otelcol.exporter.otlp.jaeger.input,
+      otelcol.connector.spanmetrics.default.input,
+      otelcol.connector.servicegraph.default.input,
+    ]
   }
+}
+
+// Rate, errors and duration of every span, also of the ones no Micrometer metric covers (ADR-0020).
+otelcol.connector.spanmetrics "default" {
+  namespace              = "traces.spanmetrics"
+  metrics_flush_interval = "15s"
+
+  histogram {
+    unit = "s"
+
+    explicit {
+      buckets = ["5ms", "10ms", "25ms", "50ms", "100ms", "250ms", "500ms", "1s", "2.5s", "5s", "10s"]
+    }
+  }
+
+  output {
+    metrics = [otelcol.exporter.prometheus.traces.input]
+  }
+}
+
+// Who calls whom: pairs client/server and producer/consumer spans.
+otelcol.connector.servicegraph "default" {
+  metrics_flush_interval = "15s"
+  // Names the peers that send no spans, such as the payment gateway, after the host the client called.
+  virtual_node_peer_attributes = ["peer.service", "client.name"]
+
+  store {
+    max_items = 5000
+    ttl       = "30s"
+  }
+
+  output {
+    metrics = [otelcol.exporter.prometheus.traces.input]
+  }
+}
+
+otelcol.exporter.prometheus "traces" {
+  include_target_info = false
+  include_scope_info  = false
+  forward_to          = [prometheus.remote_write.victoriametrics.receiver]
 }
 
 otelcol.exporter.otlp "jaeger" {
   client {
     endpoint = "jaeger:4317"
+
     tls {
       insecure = true
     }

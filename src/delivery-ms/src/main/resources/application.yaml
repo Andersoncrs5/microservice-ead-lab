@@ -18,11 +18,39 @@ spring:
 
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
-    # Observations put the traceparent header on records and continue the trace on the consumer.
+    consumer:
+      group-id: delivery-ms-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
     template:
       observation-enabled: true
     listener:
       observation-enabled: true
+
+  # A call that hangs must fail fast enough for the retries to fit in one Kafka poll.
+  http:
+    clients:
+      connect-timeout: 1s
+      read-timeout: 2s
+
+  outbox:
+    publisher:
+      fixed-delay-ms: 2000
+      batch-size: 20
+      send-timeout-seconds: 5
+
+# Without a URL the carrier is simulated in memory (ADR-0016).
+delivery:
+  carrier:
+    url: ${CARRIER_URL:}
+    timeout-seconds: 5
 
 server:
   port: 8084
@@ -48,6 +76,12 @@ management:
     distribution:
       percentiles-histogram:
         http.server.requests: true
+        http.client.requests: true
+        spring.kafka.listener: true
+        outbox.publish.delay: true
+      # Buckets stop at 30s by default, and a backlog makes events wait for minutes.
+      maximum-expected-value:
+        outbox.publish.delay: 10m
   # Metrics are scraped from /actuator/prometheus (ADR-0003), so no OTLP push for metrics or logs.
   otlp:
     metrics:

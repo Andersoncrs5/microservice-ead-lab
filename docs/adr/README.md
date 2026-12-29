@@ -1,5 +1,9 @@
 # Architecture Decision Records
 
+Each record explains one decision: the context, what was chosen and what it costs. A record is not rewritten when things
+change. It gets a note, or a newer record that amends it. To add one, copy the structure of the last and take the next
+number.
+
 | # | Decision |
 |---|----------|
 | [0001](0001-single-compose-file.md) | One docker-compose file for the whole lab |
@@ -15,3 +19,10 @@
 | [0011](0011-grafana-as-code.md) | Grafana is provisioned from files |
 | [0012](0012-config-and-versions.md) | Configuration by environment variables, pinned image versions |
 | [0013](0013-ci-pipeline.md) | CI on GitHub Actions: per-service matrix, quality gates, no external services |
+| [0014](0014-dead-letters.md) | One dead-letters topic, stored and managed by order-api |
+| [0015](0015-business-metrics.md) | Business metrics, and alerts on symptoms |
+| [0016](0016-failures-on-demand.md) | Failures on demand with WireMock and Toxiproxy |
+| [0017](0017-load-test.md) | Load test with k6, in a Compose profile |
+| [0018](0018-container-metrics.md) | Container metrics from the cAdvisor inside Alloy |
+| [0019](0019-continuous-profiling.md) | Continuous profiling with Pyroscope |
+| [0020](0020-traces-across-the-outbox.md) | One trace per order, and metrics made from spans |

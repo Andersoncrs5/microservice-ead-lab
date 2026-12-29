@@ -3,10 +3,10 @@
 Date: 2026-12-15 · Status: Accepted
 
 ## Decision
-- Datasources (VictoriaMetrics, Loki, Jaeger, Alertmanager) come from `infra/grafana/provisioning`, with fixed UIDs.
+- Datasources (VictoriaMetrics, Loki, Jaeger, Pyroscope, Alertmanager) come from `infra/grafana/provisioning`, with fixed UIDs.
   Loki has a derived field from `traceId` to Jaeger; Jaeger has a trace-to-logs query on Loki.
-- Dashboards are JSON files in `infra/grafana/dashboards` (folder "Lab"): Services overview, JVM, Resilience4j,
-  Kafka, Postgres, Logs.
+- Dashboards are JSON files in `infra/grafana/dashboards` (folder "Lab"). What each one answers is in
+  [observability.md](../observability.md).
 - Anonymous users get Viewer; `admin/admin` by default for editing.
 
 ## Consequences

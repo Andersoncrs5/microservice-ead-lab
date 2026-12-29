@@ -1,0 +1,77 @@
+{
+  "mappings": [
+    {
+      "name": "payment refused above the limit",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "urlPath": "/payments",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": "$[?(@.amount > 10000)]"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "approved": false,
+          "reason": "Amount exceeds gateway limit"
+        },
+        "delayDistribution": {
+          "type": "lognormal",
+          "median": 40,
+          "sigma": 0.4
+        }
+      }
+    },
+    {
+      "name": "payment approved",
+      "priority": 10,
+      "request": {
+        "method": "POST",
+        "urlPath": "/payments"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "approved": true,
+          "reason": "Approved"
+        },
+        "delayDistribution": {
+          "type": "lognormal",
+          "median": 40,
+          "sigma": 0.4
+        }
+      }
+    },
+    {
+      "name": "refund accepted",
+      "priority": 10,
+      "request": {
+        "method": "POST",
+        "urlPath": "/refunds"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "status": "REFUNDED"
+        },
+        "delayDistribution": {
+          "type": "lognormal",
+          "median": 40,
+          "sigma": 0.4
+        }
+      }
+    }
+  ]
+}

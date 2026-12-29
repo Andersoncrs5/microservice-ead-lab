@@ -14,3 +14,5 @@ Resilience4j is the main focus of the lab, so its state changes should be visibl
 
 ## Consequences
 - Rules live in Git next to the dashboards. Adding a real receiver (Slack, e-mail via Mailpit) is a config change.
+- [ADR 15](0015-business-metrics.md) added rules for the saga, the outbox and dead letters. What to do about each alert
+  is in [observability.md](../observability.md#alerts).

@@ -29,6 +29,74 @@ groups:
         annotations:
           summary: "{{ $labels.service }}: heap above 90%"
 
+      - alert: ServiceRestarted
+        expr: changes_prometheus(process_start_time_seconds{job="spring-apps"}[10m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} restarted {{ $value }} times in 10m"
+
+      - alert: DatabasePoolExhausted
+        expr: hikaricp_connections_pending > 0
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }}: {{ $value }} threads wait for a database connection"
+
+  - name: saga
+    rules:
+      - alert: SagaSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(order_saga_duration_seconds_bucket[5m]))) > 30
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "5% of the orders take more than {{ $value | humanizeDuration }} to end"
+
+      - alert: SagaHighCancelRate
+        expr: |
+          sum(rate(order_saga_duration_seconds_count{outcome="CANCELLED"}[5m]))
+            / sum(rate(order_saga_duration_seconds_count[5m])) > 0.4
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value | humanizePercentage }} of the orders are being cancelled"
+
+      - alert: OutboxStuck
+        expr: outbox_oldest_pending_age_seconds > 60
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.service }}: an event has been waiting in the outbox for {{ $value | humanizeDuration }}"
+          description: "Kafka may be unreachable, or events arrive faster than the outbox publishes them."
+
+      - alert: OutboxBacklog
+        expr: outbox_pending > 200
+        for: 1m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }}: {{ $value }} events waiting in the outbox"
+
+      - alert: DeadLettersPending
+        expr: dead_letters_pending > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $value }} dead letters wait for a decision"
+          description: "See GET /dead-letters in order-api. The orders behind them stay PENDING."
+
+  - name: containers
+    rules:
+      - alert: ContainerOomKilled
+        expr: increase(container_oom_events_total[10m]) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.service }}: the kernel killed a process for lack of memory"
+
+      - alert: ContainerMemoryNearLimit
+        expr: container_memory_working_set_bytes / (container_spec_memory_limit_bytes > 0) > 0.9
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.service }} uses {{ $value | humanizePercentage }} of its memory limit"
+
   - name: resilience4j
     rules:
       - alert: CircuitBreakerOpen
@@ -92,3 +160,19 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "Postgres is using {{ $value | humanizePercentage }} of max_connections"
+
+      - alert: PostgresDeadlocks
+        expr: increase(pg_stat_database_deadlocks{datname="lab"}[5m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "Postgres broke {{ $value }} deadlocks in 5m"
+
+  - name: observability
+    rules:
+      - alert: ObservabilityDown
+        expr: up{job=~"observability|cadvisor|kafka-exporter|postgres-exporter"} == 0
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.job }} {{ $labels.service }} is not being scraped"
+          description: "Dashboards and alerts that depend on it are blind."

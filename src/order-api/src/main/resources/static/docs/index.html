@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>API Docs</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231f5fbf'/%3E%3Cpath d='M12 9l-6 7 6 7M20 9l6 7-6 7' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <!-- swagger-ui.css and the bundle come from springdoc's own webjar: no CDN, no copied files. -->
+    <link rel="stylesheet" href="../swagger-ui/swagger-ui.css">
+    <link rel="stylesheet" href="docs.css">
+    <script>
+        // Runs before the first paint, so the page never flashes in the wrong theme.
+        (function () {
+          var saved = null;
+          try { saved = localStorage.getItem('docs.theme'); } catch (e) { /* storage blocked */ }
+          var dark = matchMedia('(prefers-color-scheme: dark)').matches;
+          document.documentElement.dataset.theme = saved && saved !== 'auto' ? saved : dark ? 'dark' : 'light';
+        })();
+    </script>
+</head>
+<body>
+<header class="bar">
+    <div class="brand">
+        <strong id="api-title">API</strong>
+        <span id="api-version" class="version"></span>
+        <span id="health" class="health" role="status">verificando</span>
+    </div>
+
+    <label class="search">
+        <span class="sr-only">Buscar endpoint</span>
+        <input id="search" type="search" placeholder="Buscar rota, método ou descrição" autocomplete="off" spellcheck="false">
+        <kbd>/</kbd>
+    </label>
+
+    <div class="tools">
+        <button id="toggle-all" type="button" class="btn">Expandir tudo</button>
+
+        <label class="theme">
+            <span class="sr-only">Tema</span>
+            <select id="theme" class="btn">
+                <option value="auto">Tema: automático</option>
+                <option value="light">Claro</option>
+                <option value="dark">Escuro</option>
+                <option value="dracula">Dracula</option>
+                <option value="nord">Nord</option>
+                <option value="solarized">Solarized</option>
+                <option value="contrast">Alto contraste</option>
+            </select>
+        </label>
+
+        <div class="split">
+            <button id="uuid-quick" type="button" class="btn primary" title="Gera um UUID e copia (atalho: U)">Gerar UUID</button>
+            <button id="uuid-open" type="button" class="btn primary" aria-expanded="false" aria-controls="uuid-panel" aria-label="Opções do gerador de UUID">
+                <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+        </div>
+    </div>
+</header>
+
+<aside id="uuid-panel" class="panel" aria-label="Gerador de UUID" hidden>
+    <div class="panel-head">
+        <h2>Gerador de UUID</h2>
+        <button id="uuid-close" type="button" class="btn">Fechar</button>
+    </div>
+    <div class="fields">
+        <label>Versão
+            <select id="uuid-version" class="btn">
+                <option value="4">v4, aleatório</option>
+                <option value="7">v7, ordenado por tempo</option>
+            </select>
+        </label>
+        <label>Quantidade
+            <input id="uuid-count" class="btn" type="number" min="1" max="100" value="5">
+        </label>
+    </div>
+    <label class="check"><input id="uuid-upper" type="checkbox"> Letras maiúsculas</label>
+    <label class="check"><input id="uuid-plain" type="checkbox"> Sem hífens</label>
+    <div class="row">
+        <button id="uuid-generate" type="button" class="btn primary">Gerar lista</button>
+        <button id="uuid-copy-all" type="button" class="btn">Copiar todos</button>
+    </div>
+    <ul id="uuid-list" class="uuid-list"></ul>
+</aside>
+
+<main>
+    <div id="notice" class="notice" hidden></div>
+    <div id="swagger-ui"></div>
+</main>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="../swagger-ui/swagger-ui-bundle.js"></script>
+<script src="docs.js"></script>
+</body>
+</html>
+

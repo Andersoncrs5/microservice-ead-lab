@@ -18,7 +18,17 @@ spring:
 
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
-    # Observations put the traceparent header on records and continue the trace on the consumer.
+    consumer:
+      group-id: order-api-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
     template:
       observation-enabled: true
     listener:
@@ -48,6 +58,14 @@ management:
     distribution:
       percentiles-histogram:
         http.server.requests: true
+        http.client.requests: true
+        spring.kafka.listener: true
+        outbox.publish.delay: true
+        order.saga.duration: true
+      # Buckets stop at 30s by default, and a backlog makes events wait for minutes.
+      maximum-expected-value:
+        outbox.publish.delay: 10m
+        order.saga.duration: 10m
   # Metrics are scraped from /actuator/prometheus (ADR-0003), so no OTLP push for metrics or logs.
   otlp:
     metrics:
@@ -66,3 +84,17 @@ management:
       export:
         otlp:
           endpoint: ${OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+
+outbox:
+  publisher:
+    fixed-delay-ms: 2000
+    batch-size: 20
+    send-timeout-seconds: 5
+
+# Spring Cloud cuts every call through its circuit breaker after 1s by default. This limit has to be above
+# send-timeout-seconds; it also stops a send that blocks before that timeout starts, waiting for the metadata of Kafka.
+resilience4j:
+  timelimiter:
+    instances:
+      outbox-kafka-publisher:
+        timeout-duration: 6s

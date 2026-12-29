@@ -1,0 +1,5 @@
+[
+  { "name": "postgres", "listen": "[::]:5432", "upstream": "postgres:5432", "enabled": true },
+  { "name": "kafka", "listen": "[::]:9095", "upstream": "kafka:9095", "enabled": true },
+  { "name": "mailpit", "listen": "[::]:1025", "upstream": "mailpit:1025", "enabled": true }
+]

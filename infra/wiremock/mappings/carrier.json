@@ -1,0 +1,58 @@
+{
+  "mappings": [
+    {
+      "name": "address out of reach",
+      "priority": 5,
+      "request": {
+        "method": "POST",
+        "urlPath": "/shipments",
+        "bodyPatterns": [
+          {
+            "matchesJsonPath": {
+              "expression": "$.address",
+              "matches": "(?i).*(fail|unreachable).*"
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "scheduled": false,
+          "reason": "Carrier cannot deliver to this address"
+        },
+        "delayDistribution": {
+          "type": "lognormal",
+          "median": 40,
+          "sigma": 0.4
+        }
+      }
+    },
+    {
+      "name": "shipment scheduled",
+      "priority": 10,
+      "request": {
+        "method": "POST",
+        "urlPath": "/shipments"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "jsonBody": {
+          "scheduled": true,
+          "reason": "Scheduled"
+        },
+        "delayDistribution": {
+          "type": "lognormal",
+          "median": 40,
+          "sigma": 0.4
+        }
+      }
+    }
+  ]
+}

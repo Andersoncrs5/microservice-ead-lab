@@ -47,12 +47,14 @@ jobs:
             payment-ms:
               - *shared
               - src/payment-ms/**
+              - infra/wiremock/**
             inventory-ms:
               - *shared
               - src/inventory-ms/**
             delivery-ms:
               - *shared
               - src/delivery-ms/**
+              - infra/wiremock/**
             notification-ms:
               - *shared
               - src/notification-ms/**

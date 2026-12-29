@@ -17,3 +17,4 @@ trace context has to travel in record headers (the outbox row will store it as w
 - Traces are lost when Jaeger restarts, which is fine for a lab.
 - Jaeger is pinned to 2.20: from 2.21 on, Jaeger removed the v1 HTTP API (`/api/services`, `/api/traces`)
   that Grafana's Jaeger datasource still calls. Revisit when Grafana moves to the v3 API.
+- The outbox broke the trace of each order at every hop; [ADR 20](0020-traces-across-the-outbox.md) fixed it.

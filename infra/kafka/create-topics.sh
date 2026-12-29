@@ -7,12 +7,13 @@ BOOTSTRAP="${KAFKA_BOOTSTRAP:-kafka:9092}"
 PARTITIONS="${TOPIC_PARTITIONS:-3}"
 KT=/opt/kafka/bin/kafka-topics.sh
 
-# One topic per aggregate; the event type travels in a record header.
+# One topic per aggregate; the event type travels in a record header. Failed events go to dead-letters (ADR-0014).
 TOPICS=(
   order-events
   inventory-events
   payment-events
   delivery-events
+  dead-letters
 )
 
 for topic in "${TOPICS[@]}"; do

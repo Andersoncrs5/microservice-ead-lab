@@ -12,7 +12,8 @@ the build and report to GitHub. We chose the second: nothing to sign up for, no 
 **Workflows** (`.github/workflows`)
 - `ci.yml`: push/PR to `main` and `development`, plus manual runs.
   - `changes`: `dorny/paths-filter` picks the services whose `src/<service>/**` changed. Changes to
-    `config/quality/**` or `ci.yml` rebuild all five; a manual run builds all five.
+    `config/quality/**` or `ci.yml` rebuild all five; a manual run builds all five. Changes to `infra/wiremock/**`
+    rebuild payment-ms and delivery-ms, whose tests use those files.
   - `build` (matrix per changed service): `spotless:check`, then `mvn verify`, which runs tests (Testcontainers
     on the runner's Docker), SpotBugs + FindSecBugs, PMD + CPD and the JaCoCo gate. Reports are uploaded as
     artifacts and the line coverage goes to the job summary.
