@@ -18,11 +18,31 @@ spring:
 
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9094}
-    # Observations put the traceparent header on records and continue the trace on the consumer.
+    consumer:
+      group-id: delivery-ms-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
     template:
       observation-enabled: true
     listener:
       observation-enabled: true
+
+  delivery:
+    carrier:
+      timeout-seconds: 5
+
+  outbox:
+    publisher:
+      fixed-delay-ms: 2000
+      batch-size: 20
+      send-timeout-seconds: 5
 
 server:
   port: 8084
