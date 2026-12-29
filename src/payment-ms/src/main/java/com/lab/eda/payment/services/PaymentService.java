@@ -30,6 +30,7 @@ public class PaymentService {
     private static final String EVENT_TYPE_PAYMENT_APPROVED = "PaymentApproved";
     private static final String EVENT_TYPE_PAYMENT_REFUSED = "PaymentRefused";
     private static final String EVENT_TYPE_PAYMENT_REFUNDED = "PaymentRefunded";
+    private static final String REASON_NO_AMOUNT = "The event has no amount to charge";
 
     private final PaymentRepository paymentRepository;
     private final OutboxEventRepository outboxEventRepository;
@@ -57,6 +58,17 @@ public class PaymentService {
     public void processPayment(UUID eventId, String eventType, String traceparent, UUID orderId, BigDecimal amount) {
         if (inboxEventRepository.existsByEventId(eventId)) {
             log.info("Duplicate payment event ignored eventId={} orderId={}", eventId, orderId);
+            return;
+        }
+
+        if (amount == null) {
+            log.warn("Payment refused, the event has no amount eventId={} orderId={}", eventId, orderId);
+            saveOutboxEvent(
+                    orderId,
+                    EVENT_TYPE_PAYMENT_REFUSED,
+                    serialize(new PaymentRefusedEvent(orderId, null, null, REASON_NO_AMOUNT, Instant.now())),
+                    traceparent);
+            recordInboxEvent(eventId, eventType);
             return;
         }
 

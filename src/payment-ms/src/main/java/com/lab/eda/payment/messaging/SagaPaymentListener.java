@@ -53,6 +53,7 @@ public class SagaPaymentListener {
         }
     }
 
+    /** Null when the event has no amount, which PaymentService refuses. */
     private BigDecimal extractAmount(JsonNode root) {
         if (root.has("amount")
                 && !root.path("amount").isMissingNode()
@@ -64,7 +65,7 @@ public class SagaPaymentListener {
                 && !root.path("total").isNull()) {
             return root.path("total").decimalValue();
         }
-        return BigDecimal.ONE;
+        return null;
     }
 
     private JsonNode readTree(String payload) {

@@ -75,6 +75,24 @@ class PaymentSagaIntegrationTest {
     }
 
     @Test
+    void refusesAnEventWithoutTheTotalOfTheOrder() {
+        kafka.send(
+                INVENTORY,
+                orderId,
+                UUID.randomUUID(),
+                "StockReserved",
+                TRACEPARENT,
+                "{\"orderId\": \"" + orderId + "\", \"items\": []}");
+
+        ConsumerRecord<String, String> published = kafka.awaitEvent(PAYMENTS, orderId, "PaymentRefused");
+        assertThat(objectMapper
+                        .readValue(published.value(), PaymentRefusedEvent.class)
+                        .reason())
+                .isEqualTo("The event has no amount to charge");
+        assertThat(paymentRepository.findByOrderId(orderId)).isEmpty();
+    }
+
+    @Test
     void refundsThePaymentWhenTheDeliveryFails() {
         sendStockReserved(UUID.randomUUID(), "80.00");
         kafka.awaitEvent(PAYMENTS, orderId, "PaymentApproved");

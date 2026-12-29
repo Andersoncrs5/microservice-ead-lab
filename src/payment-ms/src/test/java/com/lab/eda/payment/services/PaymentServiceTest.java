@@ -125,6 +125,21 @@ class PaymentServiceTest {
         }
 
         @Test
+        void refusesAnEventWithoutAmountAndChargesNothing() {
+            service.processPayment(eventId, "StockReserved", TRACEPARENT, orderId, null);
+
+            assertThat(announced("PaymentRefused", PaymentRefusedEvent.class))
+                    .extracting(
+                            PaymentRefusedEvent::orderId,
+                            PaymentRefusedEvent::paymentId,
+                            PaymentRefusedEvent::amount,
+                            PaymentRefusedEvent::reason)
+                    .containsExactly(orderId, null, null, "The event has no amount to charge");
+            assertRecordedInInbox("StockReserved");
+            verifyNoInteractions(gatewayClient, paymentRepository);
+        }
+
+        @Test
         void reusesThePaymentTheOrderAlreadyHas() {
             Payment existing = payment(PaymentStatus.REFUSED);
             when(paymentRepository.findByOrderId(orderId)).thenReturn(Optional.of(existing));

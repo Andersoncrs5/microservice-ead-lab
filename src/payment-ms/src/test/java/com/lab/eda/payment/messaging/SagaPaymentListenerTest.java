@@ -63,10 +63,10 @@ class SagaPaymentListenerTest {
     }
 
     @Test
-    void chargesOneWhenTheEventHasNoAmount() {
+    void passesNoAmountWhenTheEventHasNone() {
         listener.onMessage(stockReserved(""));
 
-        verify(paymentService).processPayment(eventId, "StockReserved", null, orderId, BigDecimal.ONE);
+        verify(paymentService).processPayment(eventId, "StockReserved", null, orderId, null);
     }
 
     @Test

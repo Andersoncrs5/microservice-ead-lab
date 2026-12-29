@@ -31,7 +31,7 @@ Whatever fails, order-api cancels the order and publishes `OrderCancelled`. The 
 | What fails | Event | What is undone |
 |------------|-------|----------------|
 | Not enough stock | `StockRejected` | Nothing was done yet |
-| Payment refused | `PaymentRefused` | inventory-ms releases the stock on `OrderCancelled` |
+| Payment refused, or no total to charge | `PaymentRefused` | inventory-ms releases the stock on `OrderCancelled` |
 | Carrier refuses the address | `DeliveryFailed` | payment-ms refunds and publishes `PaymentRefunded`; inventory-ms releases the stock on `OrderCancelled` |
 
 A refusal is a business answer. An *error*, such as a gateway that is down, does not cancel the order: the event is
@@ -72,7 +72,7 @@ The value is JSON. Every event has `orderId` and `occurredAt`, plus:
 | `StockReserved` | `total`, `items[]` with `productId`, `quantity` |
 | `StockRejected` | `reason` |
 | `PaymentApproved`, `PaymentRefunded` | `paymentId`, `amount` |
-| `PaymentRefused` | `paymentId`, `amount`, `reason` |
+| `PaymentRefused` | `paymentId`, `amount`, `reason`. The first two are null when the event that asked for the payment had no total |
 | `DeliveryScheduled` | `deliveryId`, `address` |
 | `DeliveryFailed` | `deliveryId`, `address`, `reason` |
 
