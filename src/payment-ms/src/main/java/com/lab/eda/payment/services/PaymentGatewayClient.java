@@ -5,16 +5,16 @@ import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import io.github.resilience4j.retry.annotation.Retry;
 import java.math.BigDecimal;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+/** Protects the calls to the payment gateway, whichever it is. */
 @Component
 public class PaymentGatewayClient {
 
-    private final BigDecimal refusalThreshold;
+    private final PaymentGateway gateway;
 
-    public PaymentGatewayClient(@Value("${payment.gateway.refusal-threshold:10000.00}") BigDecimal refusalThreshold) {
-        this.refusalThreshold = refusalThreshold;
+    PaymentGatewayClient(PaymentGateway gateway) {
+        this.gateway = gateway;
     }
 
     @Retry(name = "payment-gateway")
@@ -24,12 +24,7 @@ public class PaymentGatewayClient {
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             return new GatewayDecision(false, "Invalid payment amount");
         }
-
-        if (amount.compareTo(refusalThreshold) > 0) {
-            return new GatewayDecision(false, "Amount exceeds gateway limit for order " + orderId);
-        }
-
-        return new GatewayDecision(true, "Approved");
+        return gateway.authorize(orderId, amount);
     }
 
     @Retry(name = "payment-gateway")
@@ -39,6 +34,7 @@ public class PaymentGatewayClient {
         if (paymentId == null || amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("Invalid refund parameters for order " + orderId);
         }
+        gateway.refund(orderId, paymentId, amount);
     }
 
     public record GatewayDecision(boolean approved, String reason) {}

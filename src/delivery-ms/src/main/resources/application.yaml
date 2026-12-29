@@ -34,15 +34,23 @@ spring:
     listener:
       observation-enabled: true
 
-  delivery:
-    carrier:
-      timeout-seconds: 5
+  # A call that hangs must fail fast enough for the retries to fit in one Kafka poll.
+  http:
+    clients:
+      connect-timeout: 1s
+      read-timeout: 2s
 
   outbox:
     publisher:
       fixed-delay-ms: 2000
       batch-size: 20
       send-timeout-seconds: 5
+
+# Without a URL the carrier is simulated in memory (ADR-0016).
+delivery:
+  carrier:
+    url: ${CARRIER_URL:}
+    timeout-seconds: 5
 
 server:
   port: 8084

@@ -17,7 +17,7 @@ class CarrierClientTest {
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
 
     private final UUID orderId = UUID.randomUUID();
-    private final CarrierClient carrier = new CarrierClient();
+    private final CarrierClient carrier = new CarrierClient(new SimulatedCarrier());
 
     @Test
     void schedulesADeliveryToAValidAddress() {

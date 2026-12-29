@@ -17,7 +17,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 class PaymentGatewayClientTest {
 
     private final UUID orderId = UUID.randomUUID();
-    private final PaymentGatewayClient gateway = new PaymentGatewayClient(new BigDecimal("100.00"));
+    private final PaymentGatewayClient gateway =
+            new PaymentGatewayClient(new SimulatedPaymentGateway(new BigDecimal("100.00")));
 
     @ParameterizedTest
     @ValueSource(strings = {"0.01", "99.99", "100.00", "100"})
