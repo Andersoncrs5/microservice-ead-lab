@@ -97,7 +97,10 @@ class OrderApiIntegrationTest {
         assertThat(outbox.getTraceparent()).matches("00-[0-9a-f]{32}-[0-9a-f]{16}-01");
         assertThat(published.headers().headers("traceparent"))
                 .extracting(header -> new String(header.value(), StandardCharsets.UTF_8))
-                .contains(outbox.getTraceparent());
+                .contains(outbox.getTraceparent())
+                // KafkaTemplate adds a header of its own, and the consumers follow the last one.
+                .allSatisfy(header -> assertThat(header.split("-")[1])
+                        .isEqualTo(outbox.getTraceparent().split("-")[1]));
         assertThat(kafka.eventsFor(ORDERS, orderId)).hasSize(1);
     }
 

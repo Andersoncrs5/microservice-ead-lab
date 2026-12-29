@@ -15,6 +15,8 @@ import com.lab.eda.order.entities.OutboxEvent;
 import com.lab.eda.order.entities.enums.OutboxStatus;
 import com.lab.eda.order.repositories.OutboxEventRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.tracing.Tracer;
+import io.micrometer.tracing.propagation.Propagator;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -73,6 +75,7 @@ class OutboxPublisherTest {
                 kafkaTemplate,
                 circuitBreakerFactory,
                 new OutboxMetrics(outboxEventRepository, registry),
+                new OutboxTracing(Tracer.NOOP, Propagator.NOOP),
                 BATCH_SIZE,
                 5);
         lenient().when(kafkaTemplate.send(anyRecord())).thenReturn(CompletableFuture.completedFuture(null));
@@ -182,6 +185,7 @@ class OutboxPublisherTest {
                 kafkaTemplate,
                 circuitBreakerFactory,
                 new OutboxMetrics(outboxEventRepository, registry),
+                new OutboxTracing(Tracer.NOOP, Propagator.NOOP),
                 BATCH_SIZE,
                 0);
         OutboxEvent event = pendingEvent(null);

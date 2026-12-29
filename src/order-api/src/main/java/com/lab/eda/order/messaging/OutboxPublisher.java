@@ -34,6 +34,7 @@ public class OutboxPublisher {
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final CircuitBreaker circuitBreaker;
     private final OutboxMetrics outboxMetrics;
+    private final OutboxTracing outboxTracing;
     private final int batchSize;
     private final long sendTimeoutSeconds;
 
@@ -42,12 +43,14 @@ public class OutboxPublisher {
             KafkaTemplate<String, String> kafkaTemplate,
             CircuitBreakerFactory<?, ?> circuitBreakerFactory,
             OutboxMetrics outboxMetrics,
+            OutboxTracing outboxTracing,
             @Value("${outbox.publisher.batch-size:20}") int batchSize,
             @Value("${outbox.publisher.send-timeout-seconds:5}") long sendTimeoutSeconds) {
         this.outboxEventRepository = outboxEventRepository;
         this.kafkaTemplate = kafkaTemplate;
         this.circuitBreaker = circuitBreakerFactory.create(CIRCUIT_BREAKER_NAME);
         this.outboxMetrics = outboxMetrics;
+        this.outboxTracing = outboxTracing;
         this.batchSize = batchSize;
         this.sendTimeoutSeconds = sendTimeoutSeconds;
     }
@@ -93,7 +96,7 @@ public class OutboxPublisher {
     private void sendToKafka(OutboxEvent event) {
         ProducerRecord<String, String> record = buildRecord(event);
         try {
-            kafkaTemplate.send(record).get(sendTimeoutSeconds, TimeUnit.SECONDS);
+            outboxTracing.inTraceOf(event, () -> kafkaTemplate.send(record)).get(sendTimeoutSeconds, TimeUnit.SECONDS);
             log.info(
                     "Published outbox event id={} type={} to topic={} key={}",
                     event.getId(),

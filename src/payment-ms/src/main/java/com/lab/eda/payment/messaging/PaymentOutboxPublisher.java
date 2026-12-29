@@ -30,6 +30,7 @@ public class PaymentOutboxPublisher {
     private final OutboxEventRepository outboxEventRepository;
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final OutboxMetrics outboxMetrics;
+    private final OutboxTracing outboxTracing;
     private final int batchSize;
     private final long sendTimeoutSeconds;
 
@@ -37,11 +38,13 @@ public class PaymentOutboxPublisher {
             OutboxEventRepository outboxEventRepository,
             KafkaTemplate<String, String> kafkaTemplate,
             OutboxMetrics outboxMetrics,
+            OutboxTracing outboxTracing,
             @Value("${outbox.publisher.batch-size:20}") int batchSize,
             @Value("${outbox.publisher.send-timeout-seconds:5}") long sendTimeoutSeconds) {
         this.outboxEventRepository = outboxEventRepository;
         this.kafkaTemplate = kafkaTemplate;
         this.outboxMetrics = outboxMetrics;
+        this.outboxTracing = outboxTracing;
         this.batchSize = batchSize;
         this.sendTimeoutSeconds = sendTimeoutSeconds;
     }
@@ -64,7 +67,7 @@ public class PaymentOutboxPublisher {
     private boolean sendAndMarkSent(OutboxEvent event) {
         ProducerRecord<String, String> record = buildRecord(event);
         try {
-            kafkaTemplate.send(record).get(sendTimeoutSeconds, TimeUnit.SECONDS);
+            outboxTracing.inTraceOf(event, () -> kafkaTemplate.send(record)).get(sendTimeoutSeconds, TimeUnit.SECONDS);
             event.setStatus(OutboxStatus.SENT);
             event.setSentAt(Instant.now());
             outboxEventRepository.save(event);

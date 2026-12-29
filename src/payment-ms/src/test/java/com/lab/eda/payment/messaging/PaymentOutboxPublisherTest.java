@@ -15,6 +15,8 @@ import com.lab.eda.payment.entities.OutboxEvent;
 import com.lab.eda.payment.entities.enums.OutboxStatus;
 import com.lab.eda.payment.repositories.OutboxEventRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.tracing.Tracer;
+import io.micrometer.tracing.propagation.Propagator;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -64,6 +66,7 @@ class PaymentOutboxPublisherTest {
                 outboxEventRepository,
                 kafkaTemplate,
                 new OutboxMetrics(outboxEventRepository, registry),
+                new OutboxTracing(Tracer.NOOP, Propagator.NOOP),
                 BATCH_SIZE,
                 5);
         lenient().when(kafkaTemplate.send(anyRecord())).thenReturn(CompletableFuture.completedFuture(null));
@@ -172,6 +175,7 @@ class PaymentOutboxPublisherTest {
                 outboxEventRepository,
                 kafkaTemplate,
                 new OutboxMetrics(outboxEventRepository, registry),
+                new OutboxTracing(Tracer.NOOP, Propagator.NOOP),
                 BATCH_SIZE,
                 0);
         OutboxEvent event = pendingEvent(null);
