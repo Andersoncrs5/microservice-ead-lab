@@ -90,3 +90,11 @@ outbox:
     fixed-delay-ms: 2000
     batch-size: 20
     send-timeout-seconds: 5
+
+# Spring Cloud cuts every call through its circuit breaker after 1s by default. This limit has to be above
+# send-timeout-seconds; it also stops a send that blocks before that timeout starts, waiting for the metadata of Kafka.
+resilience4j:
+  timelimiter:
+    instances:
+      outbox-kafka-publisher:
+        timeout-duration: 6s
